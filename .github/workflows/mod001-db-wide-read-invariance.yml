@@ -1,13 +1,7 @@
 name: MOD-001 Disposable DB-wide Read Invariance
 
+# Preserved as historical NestSherERP / PostgreSQL 16 reference (superseded for HisabIQ by D19 Cloudflare Workers CI).
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/mod001-db-wide-read-invariance.yml'
-      - 'scripts/mod001-db-wide-read-invariance.cjs'
-      - 'src/integration/ConnectedSettingsWorkspace.tsx'
-      - 'src/integration/SessionProvider.tsx'
-      - 'src/settings/TenantSettingsProvider.tsx'
   workflow_dispatch:
 
 permissions:
