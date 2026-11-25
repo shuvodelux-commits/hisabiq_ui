@@ -23,8 +23,9 @@ Rows distinguish confirmed product direction, engineering work and remaining bus
 
 | D17 | HisabIQ warranty states include Waiting supplier, Received from supplier and Ready for customer; backend has a different smaller state machine | Preserve lossless service-stage metadata and existing transition guards | Complete status/action/settlement matrix; do not map several states to one and lose the round trip |
 | D18 | Reconciliation UI has Matched/Review/Unmatched/Ignored, while backend match and document states differ | Source identity and backend matching decisions stay authoritative | Define each UI action, especially Ignored and editable ERP source, against backend semantics before live cutover |
+| D19 | **Owner decided (2026-11-24):** Replace NestSherERP/PostgreSQL with a Cloudflare Workers + per-business SQLite Durable Objects backend (`worker/` in `hisabiq_ui`) + 1 shared control D1 | Implement existing `/api/v1` (and `/api/v2/parties`) contracts on Cloudflare Free first, upgrading to `$5` Workers Paid without migration before paying customers go live | Execute Phase 0 measurement spike (rows written/sale, CPU/login, cold start) and update module packets from PG16/RLS to isolated Workers/DO tests |
 
-All proposed new storage needs tenant ownership, RLS, forward/backward compatibility, migration fixtures and a separate migration authorization. No migration number has been reserved and no migration is executable from this planning package. Closed account chart changes, deployment activation and any real data migration remain outside this session.
+All proposed new storage needs tenant ownership, isolation (per-business SQLite Durable Object for ERP data; strict tenant/role scoping on shared control D1), forward/backward compatibility, migration fixtures and a separate migration authorization. Historical NestSherERP/PostgreSQL notes below are preserved as contract/domain reference. Closed account chart changes, deployment activation and any real data migration remain outside this session.
 
 ## Revision 2 owner direction
 
@@ -381,3 +382,18 @@ The hybrid model, borrower fixed control, per-component gross openings, allocati
 13. This remains a documentation proposal awaiting owner approval, with no code, tests, migrations, stored financial changes, build-worker reservation, merge or deployment authorized by this refinement.
 
 **This task's write allowlist remains exactly `docs/integration/DECISIONS.md` plus PR #292 description.** Broader module/contract/SRS updates identified here must be explained in the PR review and separately approved; no other decision record or repository file is changed. Verification in this research session is limited to source/diff/document arithmetic and scope review; all application, database and UI test scenarios remain unexecuted. Independent future implementation QA and explicit human merge/deployment decisions remain required.
+
+---
+
+## D19 — Cloudflare Workers + per-business SQLite Durable Objects backend (2026-11-24)
+
+**Status:** OWNER APPROVED ARCHITECTURE DIRECTION (2026-11-24). Supersedes the earlier NestSherERP/PostgreSQL-only backend target while preserving all existing HisabIQ `/api/v1` (and `/api/v2/parties`) contracts, accounting invariants, UI rules, and automated test mandates. Full design and upgrade runbook: [CLOUDFLARE_BACKEND_ARCHITECTURE.md](CLOUDFLARE_BACKEND_ARCHITECTURE.md).
+
+### Binding owner choices recorded (2026-11-24)
+1. **Backend replacement:** Cloudflare Workers + per-business SQLite Durable Objects replaces NestSherERP (NestJS + shared PostgreSQL 16 + RLS) as the production backend target. Historical NestSherERP docs, contract field mappings, and accounting specifications remain preserved as domain/contract reference rather than deleted.
+2. **Database scope:** One SQLite-backed Durable Object (`TenantDO`) per **business/tenant** (shared by owner and staff logins), paired with one shared Cloudflare D1 database (`control`) for platform auth, tenant directory, memberships, refresh tokens, plans/subscriptions, and SaaS control-plane metadata. One D1 database per business is rejected because Cloudflare Workers Free caps accounts at 10 D1 databases.
+3. **Repository and deployment layout:** Backend code lives in `worker/` inside `hisabiq_ui`, extending `wrangler.jsonc` so one Worker serves both the static SPA (`./dist`) and `/api/*` on the same origin (`assets.run_worker_first: ["/api/*"]`), keeping `src/integration/http.ts` same-origin enforcement intact.
+4. **Cloudflare Free → `$5` Workers Paid path:** Start on Cloudflare Workers Free for development and early pilots only (100k SQLite rows written/day is the binding account cap, resetting 00:00 UTC / 06:00 Asia/Dhaka). Upgrade to `$5`/month Workers Paid before onboarding the first paying customer or exceeding 8–10 active pilot shops / 50% daily quota for 3 consecutive days. No code or data migration is required on upgrade.
+5. **Testing and isolation replacement:** Real disposable PostgreSQL/RLS integration checks are replaced for Cloudflare backend work by isolated per-tenant Miniflare / `@cloudflare/vitest-pool-workers` tests covering `TenantDO` + Control D1, cross-tenant denial, single-transaction atomicity, concurrency, idempotency, and Playwright connected-mode E2E against `wrangler dev`.
+6. **Next gate:** Execute Phase 0 measurement spike (rows written per sale, PBKDF2 CPU ms per login, cold start) to validate Free-tier capacity before Phase 1 (MOD-000 foundation/auth). No production deployment, merge, or data migration is authorized by this decision record alone.
+
