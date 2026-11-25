@@ -15,7 +15,64 @@ import {
   type SettingDescriptor,
 } from '../domain/settingsCatalog.ts';
 import { DomainError, type RpcResult } from '../http/envelope.ts';
+import { assertCatalogKind } from '../domain/catalogValidation.ts';
 import { TENANT_MIGRATIONS } from './migrations.ts';
+import {
+  catalogManagePermission,
+  createCatalogEntryTx,
+  ensureDefaultLocation,
+  seedDefaultUnitsOnce,
+  fullEditCatalogMetadataV1Tx,
+  patchCatalogMetadataV1Tx,
+  readCatalogLifecycleV1,
+  readCatalogMetadataV1,
+  readCatalogSettingsUsageV1,
+  readLegacyCatalog,
+  removeCatalogEntryTx,
+  renameCatalogEntryTx,
+  type CatalogLifecycleV1View,
+  type CatalogMetadataV1View,
+  type CatalogSettingsUsageV1View,
+  type CatalogStoreContext,
+  type LegacyCatalogView,
+} from './catalogStore.ts';
+import {
+  createRichProductTx,
+  createSimpleProductTx,
+  generateProductBarcodeTx,
+  getProductById,
+  getProductImageMetaTx,
+  getRichProductById,
+  importProductsBatchTx,
+  listProductsQuery,
+  readUnitProfiles,
+  replaceProductUnitProfilesTx,
+  setProductImageMetaTx,
+  setProductStatusTx,
+  updateRichProductTx,
+  updateSimpleProductTx,
+  type ImportBatchReceipt,
+  type ProductListQuery,
+  type ProductListResult,
+  type ProductStoreContext,
+  type ProductUnitProfileDto,
+  type RichProductDto,
+  type ServerProductDto,
+} from './productStore.ts';
+import {
+  createInventoryAdjustmentTx,
+  readInventoryAdjustments,
+  readInventoryLots,
+  readInventoryOverview,
+  type InventoryAdjustmentRecordDto,
+  type InventoryAdjustmentRowDto,
+  type InventoryLotPageDto,
+  type InventoryLotsQuery,
+  type InventoryMovementDto,
+  type InventoryReportQuery,
+  type InventoryStockRowDto,
+  type InventoryStoreContext,
+} from './inventoryStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -420,6 +477,9 @@ export class TenantDO extends DurableObject<WorkerEnv> {
           nowIso,
           nowIso,
         );
+
+        ensureDefaultLocation(sql, nowIso);
+        seedDefaultUnitsOnce(sql, nowIso);
       });
 
       const versionRow = sql
@@ -2093,6 +2153,547 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         mime: rows[0].logo_mime,
         size: rows[0].logo_size,
       };
+    });
+  }
+
+  // ==================== Phase 3A: Catalog, Products, Multi-Unit D03 & Inventory ====================
+
+  private assertAnyActorPermission(
+    actorId: string,
+    permissions: readonly string[],
+  ): ReturnType<TenantDO['getActorAuthority']> {
+    const actor = this.getActorAuthority(actorId);
+    if (!permissions.some((p) => actor.permissions.has(p))) {
+      throw new DomainError('FORBIDDEN', `Missing required permission (${permissions.join(' or ')})`, 403);
+    }
+    return actor;
+  }
+
+  private getTenantTimezone(): string {
+    const rows = this.ctx.storage.sql
+      .exec<{ value: string }>("SELECT value FROM tenant_meta WHERE key = 'timezone'")
+      .toArray();
+    return rows[0]?.value ?? 'Asia/Dhaka';
+  }
+
+  private getSettingString(key: string, defaultValue: string): string {
+    const rows = this.ctx.storage.sql
+      .exec<{ value_json: string }>('SELECT value_json FROM business_settings WHERE key = ?', `setting:${key}`)
+      .toArray();
+    if (rows.length > 0) {
+      try {
+        const parsed: unknown = JSON.parse(rows[0].value_json);
+        if (typeof parsed === 'string') return parsed;
+      } catch {
+        // ignore malformed setting
+      }
+    }
+    return defaultValue;
+  }
+
+  private getActorDisplayName(actorId: string): string {
+    const rows = this.ctx.storage.sql
+      .exec<{ display_name: string }>('SELECT display_name FROM tenant_users WHERE user_id = ?', actorId)
+      .toArray();
+    return rows[0]?.display_name ?? 'Staff';
+  }
+
+  private catalogCtx(): CatalogStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+    };
+  }
+
+  private productCtx(): ProductStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+      getTimezone: () => this.getTenantTimezone(),
+    };
+  }
+
+  private inventoryCtx(): InventoryStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+      getTimezone: () => this.getTenantTimezone(),
+      getSettingValue: (key, defaultVal) => this.getSettingString(key, defaultVal),
+    };
+  }
+
+  // --- Catalog RPCs ---
+
+  async getCatalog(tenantId: string, actorId: string): Promise<RpcResult<LegacyCatalogView>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertAnyActorPermission(actorId, [
+        'catalog.product.view',
+        'catalog.unit.manage',
+        'catalog.brand.manage',
+        'catalog.category.manage',
+        'inventory.stock.view',
+      ]);
+      seedDefaultUnitsOnce(this.ctx.storage.sql, new Date().toISOString());
+      return readLegacyCatalog(this.ctx.storage.sql);
+    });
+  }
+
+  async createCatalogEntry(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<LegacyCatalogView>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      createCatalogEntryTx(this.catalogCtx(), actorId, kind, body, false);
+      return readLegacyCatalog(this.ctx.storage.sql);
+    });
+  }
+
+  async renameCatalogEntry(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    entryId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<LegacyCatalogView>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      renameCatalogEntryTx(this.catalogCtx(), actorId, kind, entryId, body);
+      return readLegacyCatalog(this.ctx.storage.sql);
+    });
+  }
+
+  async removeCatalogEntry(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    entryId: string,
+  ): Promise<RpcResult<{ outcome: 'DELETED' | 'ARCHIVED' }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      return removeCatalogEntryTx(this.catalogCtx(), actorId, kind, entryId);
+    });
+  }
+
+  async getCatalogMetadataV1(tenantId: string, actorId: string): Promise<RpcResult<CatalogMetadataV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertAnyActorPermission(actorId, [
+        'catalog.product.view',
+        'catalog.unit.manage',
+        'catalog.brand.manage',
+        'catalog.category.manage',
+      ]);
+      seedDefaultUnitsOnce(this.ctx.storage.sql, new Date().toISOString());
+      return readCatalogMetadataV1(this.ctx.storage.sql);
+    });
+  }
+
+  async createCatalogMetadataV1(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CatalogMetadataV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      createCatalogEntryTx(this.catalogCtx(), actorId, kind, body, true);
+      return readCatalogMetadataV1(this.ctx.storage.sql);
+    });
+  }
+
+  async patchCatalogMetadataV1(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    entryId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CatalogMetadataV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      patchCatalogMetadataV1Tx(this.catalogCtx(), actorId, kind, entryId, body);
+      return readCatalogMetadataV1(this.ctx.storage.sql);
+    });
+  }
+
+  async fullEditCatalogMetadataV1(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+    entryId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CatalogMetadataV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const kind = assertCatalogKind(kindRaw);
+      this.assertActorPermission(actorId, catalogManagePermission(kind));
+      fullEditCatalogMetadataV1Tx(this.catalogCtx(), actorId, kind, entryId, body);
+      return readCatalogMetadataV1(this.ctx.storage.sql);
+    });
+  }
+
+  async getCatalogLifecycleV1(
+    tenantId: string,
+    actorId: string,
+    kindRaw: string,
+  ): Promise<RpcResult<CatalogLifecycleV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertAnyActorPermission(actorId, [
+        'catalog.product.view',
+        'catalog.unit.manage',
+        'catalog.brand.manage',
+        'catalog.category.manage',
+      ]);
+      seedDefaultUnitsOnce(this.ctx.storage.sql, new Date().toISOString());
+      return readCatalogLifecycleV1(this.ctx.storage.sql, kindRaw);
+    });
+  }
+
+  async getCatalogSettingsUsageV1(
+    tenantId: string,
+    actorId: string,
+  ): Promise<RpcResult<CatalogSettingsUsageV1View>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertAnyActorPermission(actorId, [
+        'catalog.product.view',
+        'catalog.unit.manage',
+        'catalog.brand.manage',
+        'catalog.category.manage',
+      ]);
+      return readCatalogSettingsUsageV1(this.ctx.storage.sql);
+    });
+  }
+
+  // --- Product RPCs ---
+
+  async listProducts(
+    tenantId: string,
+    actorId: string,
+    query: ProductListQuery,
+  ): Promise<RpcResult<ProductListResult>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.view');
+      return listProductsQuery(this.productCtx(), query, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async getProduct(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<ServerProductDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.view');
+      return getProductById(this.productCtx(), productId, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async createProduct(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ServerProductDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return createSimpleProductTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        operationId,
+        body,
+      );
+    });
+  }
+
+  async updateProduct(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ServerProductDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return updateSimpleProductTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        productId,
+        body,
+      );
+    });
+  }
+
+  async setProductStatus(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ServerProductDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return setProductStatusTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        productId,
+        body,
+      );
+    });
+  }
+
+  async generateProductBarcode(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<{ barcode: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'catalog.product.manage');
+      return generateProductBarcodeTx(this.productCtx(), actorId, productId);
+    });
+  }
+
+  async assertProductImageWritePermission(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<{ allowed: true }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'catalog.product.manage');
+      // Also verify product exists before writing to R2
+      getProductById(this.productCtx(), productId, false);
+      return { allowed: true as const };
+    });
+  }
+
+  async getProductImageMeta(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<{ r2Key: string; mime: string; size: number } | null>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'catalog.product.view');
+      return getProductImageMetaTx(this.productCtx(), productId);
+    });
+  }
+
+  async setProductImageMeta(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    meta: { r2Key: string; mime: string; size: number } | null,
+  ): Promise<RpcResult<{ product: ServerProductDto; previousR2Key: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return setProductImageMetaTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        productId,
+        meta,
+      );
+    });
+  }
+
+  async getProductUnitProfiles(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<{ productId: string; unitProfiles: ProductUnitProfileDto[] }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.view');
+      getProductById(this.productCtx(), productId, false);
+      return {
+        productId,
+        unitProfiles: readUnitProfiles(
+          this.ctx.storage.sql,
+          productId,
+          actor.permissions.has('inventory.cost.view'),
+        ),
+      };
+    });
+  }
+
+  async replaceProductUnitProfiles(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<{ productId: string; version: number; unitProfiles: ProductUnitProfileDto[] }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return replaceProductUnitProfilesTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        productId,
+        body,
+      );
+    });
+  }
+
+  async createRichProduct(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<RichProductDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return createRichProductTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        operationId,
+        body,
+      );
+    });
+  }
+
+  async getRichProduct(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+  ): Promise<RpcResult<RichProductDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.view');
+      return getRichProductById(this.productCtx(), productId, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async updateRichProduct(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<RichProductDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return updateRichProductTx(
+        this.productCtx(),
+        actorId,
+        actor.permissions.has('inventory.cost.view'),
+        productId,
+        body,
+      );
+    });
+  }
+
+  async importProductsBatch(
+    tenantId: string,
+    actorId: string,
+    operationId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ImportBatchReceipt>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'catalog.product.manage');
+      return importProductsBatchTx(
+        this.productCtx(),
+        actorId,
+        {
+          canManageUnits: actor.permissions.has('catalog.unit.manage'),
+          canManageBrands: actor.permissions.has('catalog.brand.manage'),
+          canManageCategories: actor.permissions.has('catalog.category.manage'),
+          canAdjustStock: actor.permissions.has('inventory.adjustment.create'),
+          canViewCost: actor.permissions.has('inventory.cost.view'),
+        },
+        operationId,
+        body,
+      );
+    });
+  }
+
+  // --- Inventory RPCs ---
+
+  async getInventoryOverview(
+    tenantId: string,
+    actorId: string,
+    query: InventoryReportQuery,
+  ): Promise<RpcResult<{ stock: InventoryStockRowDto[]; movements: InventoryMovementDto[] }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'inventory.stock.view');
+      return readInventoryOverview(this.inventoryCtx(), query, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async listInventoryLots(
+    tenantId: string,
+    actorId: string,
+    query: InventoryLotsQuery,
+  ): Promise<RpcResult<InventoryLotPageDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'inventory.stock.view');
+      return readInventoryLots(this.inventoryCtx(), query, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async listInventoryAdjustments(
+    tenantId: string,
+    actorId: string,
+    query: InventoryReportQuery,
+  ): Promise<RpcResult<InventoryAdjustmentRowDto[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'inventory.stock.view');
+      return readInventoryAdjustments(this.inventoryCtx(), query, actor.permissions.has('inventory.cost.view'));
+    });
+  }
+
+  async createInventoryAdjustment(
+    tenantId: string,
+    actorId: string,
+    operationId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<InventoryAdjustmentRecordDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'inventory.adjustment.create');
+      return createInventoryAdjustmentTx(
+        this.inventoryCtx(),
+        actorId,
+        this.getActorDisplayName(actorId),
+        actor.permissions.has('inventory.cost.view'),
+        operationId,
+        body,
+      );
     });
   }
 }
