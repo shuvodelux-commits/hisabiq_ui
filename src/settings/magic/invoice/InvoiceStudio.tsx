@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Crown, Lock, Printer } from 'lucide-react';
+import { AppSelect } from '../../../components/AppSelect';
 import { Button, Modal, Segmented } from './Ui';
 import { brandColors, contentToggles, invoiceDesigns, paperOptions, type InvoiceDesignId, type PaperSize } from './invoiceDesigns';
 import { defaultInvoiceDesign, type InvoiceDesignSettings } from './invoiceState';
@@ -23,8 +24,6 @@ import {
 import { ApiError } from '../../../integration/errors.ts';
 import { ConnectedInvoiceLogo } from './ConnectedInvoiceLogo';
 import { ConnectedInvoiceLogoActions } from './ConnectedInvoiceLogoActions';
-
-const connectedLogoWritesEnabled = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_CONNECTED_INVOICE_LOGO_WRITES === 'true';
 
 type Props = { canEdit: boolean; connectedReadOnly?: boolean; onDirtyChange: (dirty: boolean) => void };
 
@@ -152,8 +151,9 @@ function ConnectedInvoiceEditor({
   }, [onDirtyChange]);
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
-  const canEditPreferences = false;
-  const allowEdits = false;
+  const canEditPreferences = canEdit && !writeDenied;
+  const allowEdits = canEditPreferences && busy === 'idle' && !needsRefresh &&
+    !logoSelected && !logoBusy && !logoUnknown;
   const confirmLogoCurrent = async (requireWrite = true) => {
     await store.revalidateAccess();
     const current = store.getSnapshot();
@@ -161,7 +161,7 @@ function ConnectedInvoiceEditor({
       current.tenantId === snapshot.tenantId && current.userId === snapshot.userId &&
       current.epoch === snapshot.epoch && current.accessToken === accessToken &&
       current.permissions.includes('sale.invoice.view') &&
-      (!requireWrite || (connectedLogoWritesEnabled && current.permissions.includes('settings.setting.edit')));
+      (!requireWrite || current.permissions.includes('settings.setting.edit'));
   };
   const selectValue = (field: ServerInvoicePreferenceField) =>
     pending?.field === field ? pending.value : saved[field];
@@ -180,7 +180,7 @@ function ConnectedInvoiceEditor({
       : 'Draft discarded. Server settings unchanged. · পরিবর্তন বাতিল হয়েছে।');
   };
   const save = async () => {
-    if (!canEditPreferences) return;
+    if (!canEditPreferences || activeOperation.current !== null) return;
     if (!canSaveInvoiceChoice(pending, canEdit && !writeDenied && !logoSelected && !logoBusy && !logoUnknown, busy !== 'idle' || logoBusyRef.current, needsRefresh) ||
         pending === null) return;
     const choice = pending;
@@ -221,15 +221,27 @@ function ConnectedInvoiceEditor({
     }
   };
   const refresh = async () => {
-    if (busy !== 'idle' || logoBusyRef.current || (logoSelected && !logoUnknown)) return;
+    if (busy !== 'idle' || activeOperation.current !== null || logoBusyRef.current || (logoSelected && !logoUnknown)) return;
     const requestIdentity = identityKey;
     const operation = new AbortController();
     activeOperation.current = operation;
     setBusy('refreshing');
     try {
-      if (!await confirmLogoCurrent(logoUnknown)) return;
+      if (!await confirmLogoCurrent(logoUnknown)) {
+        if (mounted.current && activeIdentity.current === requestIdentity) {
+          setWriteDenied(true);
+          setFeedback('Permission changed or session expired. Sign in again before refreshing. · অনুমতি বদলেছে।');
+        }
+        return;
+      }
       const response = await readInvoiceSettings(accessToken, operation.signal);
-      if (!await confirmLogoCurrent(logoUnknown)) return;
+      if (!await confirmLogoCurrent(logoUnknown)) {
+        if (mounted.current && activeIdentity.current === requestIdentity) {
+          setWriteDenied(true);
+          setFeedback('Permission changed or session expired. Sign in again before refreshing. · অনুমতি বদলেছে।');
+        }
+        return;
+      }
       if (!mounted.current || operation.signal.aborted ||
           activeIdentity.current !== requestIdentity) return;
       setSaved(response.data);
@@ -309,21 +321,21 @@ function ConnectedInvoiceEditor({
             onConfirmed(identityKey, confirmed);
           }}
         />
-        <fieldset disabled className="m-0 min-w-0 border-0 p-0">
         <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-3">
           {enumControls.map(item => (
-            <label key={item.field} className="block min-w-0 text-[12px] font-medium text-ink-700">
-              {item.label}
-              <select
-                aria-label={item.label}
-                value={String(selectValue(item.field))}
-                disabled={inputDisabled(item.field)}
-                onChange={e => stage(item.field, e.target.value)}
-                className="mt-1 block h-9 w-full rounded-md border border-input bg-card px-2 text-[13px] text-ink focus-visible:border-teal-600 focus-visible:outline-none"
-              >
-                {item.values.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-              </select>
-            </label>
+            <div key={item.field} className="min-w-0 text-[12px] font-medium text-ink-700" data-invoice-live-field={item.field}>
+              <span className="block">{item.label}</span>
+              <span className="mt-1 block font-normal">
+                <AppSelect
+                  label={item.label}
+                  value={String(selectValue(item.field))}
+                  disabled={inputDisabled(item.field)}
+                  options={item.values.map(option => ({ value: option.id, label: option.label }))}
+                  onChange={value => stage(item.field, value)}
+                  className="w-full"
+                />
+              </span>
+            </div>
           ))}
         </div>
         <div className="mt-3 grid gap-x-4 gap-y-1 sm:grid-cols-2">
@@ -342,7 +354,6 @@ function ConnectedInvoiceEditor({
             </div>
           ))}
         </div>
-        </fieldset>
         <div className="mt-3 flex flex-wrap justify-end">
           <Button kind="outline" disabled={busy !== 'idle' || logoBusy || (logoSelected && !logoUnknown)} onClick={() => void refresh()}>
             {busy === 'refreshing' ? 'Refreshing…' : 'Refresh from server'}
@@ -458,7 +469,7 @@ export function InvoiceStudio({ canEdit: previewCanEdit, connectedReadOnly = fal
             accessToken={verified.accessToken}
             initialSaved={server}
             canEdit={verified.canWrite && !connectedReadOnly}
-            canEditLogo={connectedLogoWritesEnabled && verified.canWrite}
+            canEditLogo={verified.canWrite && !connectedReadOnly}
             onDirtyChange={onDirtyChange}
             onConfirmed={verified.acceptConfirmed}
           />

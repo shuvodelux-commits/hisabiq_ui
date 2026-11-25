@@ -10,15 +10,17 @@ import { UserPreferencesProvider } from '../contexts/UserPreferencesContext';
 import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
+import { ConnectedSettingsWorkspace } from './ConnectedSettingsWorkspace.tsx';
 
 /**
- * Progressive ConnectedAppShell (D19 / Phase 1B):
+ * Progressive ConnectedAppShell (D19 / Phase 1B + Phase 2B):
  * Mounts the real HisabIQ Sidebar + TopBar once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or CashSessionStore).
  */
 export function ConnectedAppShell() {
   const { mode, snapshot } = useSession();
+  const { pathname } = useLocation();
 
   if (mode !== 'connected') {
     return <Navigate to="/app/dashboard" replace />;
@@ -38,7 +40,7 @@ export function ConnectedAppShell() {
   }
 
   return (
-    <TenantSettingsProvider pollAuthority={false}>
+    <TenantSettingsProvider pollAuthority={pathname.startsWith('/app/settings')}>
       <UserPreferencesProvider>
         <ConnectedShellFrame />
       </UserPreferencesProvider>
@@ -67,7 +69,7 @@ function ConnectedShellFrame() {
   }
 
   const moduleInfo = resolveConnectedModule(pathname);
-  const identityKey = `${snapshot.tenantId}:${snapshot.userId}:${snapshot.epoch}`;
+  const principalKey = `${snapshot.tenantId}:${snapshot.userId}`;
 
   return (
     <div
@@ -90,11 +92,11 @@ function ConnectedShellFrame() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main id="erp-main" tabIndex={-1} className="min-w-0 flex-1 px-3 py-4 sm:px-4 sm:py-5 lg:px-6">
-          <PageBoundary key={identityKey}>
+          <PageBoundary key={principalKey}>
             {moduleInfo.id === 'dashboard' ? (
               <ConnectedDashboardOverview />
             ) : moduleInfo.id === 'settings' ? (
-              <ConnectedSettingsSummaryPanel />
+              <ConnectedSettingsWorkspace embedded />
             ) : (
               <ConnectedPendingModulePanel
                 label={moduleInfo.label}
@@ -109,11 +111,21 @@ function ConnectedShellFrame() {
   );
 }
 
+function hasAnySettingsAccess(permissions: readonly string[]): boolean {
+  return (
+    permissions.includes('settings.setting.view') ||
+    permissions.includes('user.account.view') ||
+    permissions.includes('user.role.view') ||
+    permissions.includes('sale.invoice.view')
+  );
+}
+
 function ConnectedDashboardOverview() {
   const { snapshot } = useSession();
   const { text } = useUiCopy();
   const navigate = useNavigate();
   if (snapshot.status !== 'authenticated') return null;
+  const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
 
   return (
     <section
@@ -133,18 +145,20 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => navigate('/app/settings/business')}
-            >
-              <SettingsIcon className="size-4" aria-hidden="true" />
-              {text('Business settings', 'ব্যবসার সেটিংস')}
-            </Button>
-          </div>
+          {canOpenSettings && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => navigate('/app/settings')}
+              >
+                <SettingsIcon className="size-4" aria-hidden="true" />
+                {text('Business settings', 'ব্যবসার সেটিংস')}
+              </Button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -197,69 +211,6 @@ function ConnectedDashboardOverview() {
   );
 }
 
-function ConnectedSettingsSummaryPanel() {
-  const { snapshot } = useSession();
-  const { text } = useUiCopy();
-  const navigate = useNavigate();
-  if (snapshot.status !== 'authenticated') return null;
-
-  return (
-    <section
-      aria-label={text('Business & account settings', 'ব্যবসা ও অ্যাকাউন্ট সেটিংস')}
-      data-connected-settings-workspace=""
-      className="mx-auto max-w-3xl space-y-4"
-    >
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">
-            {text('Business & Account Settings', 'ব্যবসা ও অ্যাকাউন্ট সেটিংস')}
-          </h1>
-          <p className="text-[13px] text-ink-500">
-            {snapshot.displayName} · {snapshot.roleName} · {snapshot.businessName}
-          </p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => navigate('/app/dashboard')}>
-          {text('Back to Dashboard', 'ড্যাশবোর্ডে ফিরুন')}
-        </Button>
-      </header>
-
-      <div className="rounded-xl border border-border bg-card p-5 shadow-card">
-        <h2 className="text-sm font-semibold text-ink">
-          {text('Verified business profile', 'যাচাইকৃত ব্যবসার তথ্য')}
-        </h2>
-        <dl className="mt-3 divide-y divide-border text-[13px]">
-          <div className="flex justify-between gap-4 py-2">
-            <dt className="text-ink-500">{text('Business name', 'ব্যবসার নাম')}</dt>
-            <dd className="font-medium text-ink">{snapshot.businessName}</dd>
-          </div>
-          <div className="flex justify-between gap-4 py-2">
-            <dt className="text-ink-500">{text('Account holder', 'অ্যাকাউন্টধারী')}</dt>
-            <dd className="font-medium text-ink">{snapshot.displayName}</dd>
-          </div>
-          <div className="flex justify-between gap-4 py-2">
-            <dt className="text-ink-500">{text('Mobile / login ID', 'মোবাইল / লগইন আইডি')}</dt>
-            <dd className="font-medium text-ink">{snapshot.username}</dd>
-          </div>
-          <div className="flex justify-between gap-4 py-2">
-            <dt className="text-ink-500">{text('Role', 'ভূমিকা')}</dt>
-            <dd className="font-medium text-ink">{snapshot.roleName}</dd>
-          </div>
-          <div className="flex justify-between gap-4 py-2">
-            <dt className="text-ink-500">{text('Timezone', 'সময় অঞ্চল')}</dt>
-            <dd className="font-medium text-ink">{snapshot.timezone}</dd>
-          </div>
-        </dl>
-        <p role="status" className="mt-4 rounded-lg border border-border bg-ink-50 px-3.5 py-2.5 text-xs text-ink-600">
-          {text(
-            'Editable business settings, team invites, roles, and invoice numbering connect in Phase 2. Use the top-right user menu to set or change your 6-digit quick PIN today.',
-            'ব্যবসার তথ্য সম্পাদনা, কর্মী যোগ ও ইনভয়েস সেটিংস ফেজ ২-এ যুক্ত হবে। উপরের ডানদিকের ইউজার মেনু থেকে এখনই ৬ সংখ্যার কুইক পিন সেট করতে পারবেন।',
-          )}
-        </p>
-      </div>
-    </section>
-  );
-}
-
 function ConnectedPendingModulePanel({
   label,
   bn,
@@ -269,8 +220,10 @@ function ConnectedPendingModulePanel({
   bn: string;
   targetPhase: string;
 }) {
+  const { snapshot } = useSession();
   const { text } = useUiCopy();
   const navigate = useNavigate();
+  const canOpenSettings = snapshot.status === 'authenticated' && hasAnySettingsAccess(snapshot.permissions);
   return (
     <section
       role="status"
@@ -293,9 +246,11 @@ function ConnectedPendingModulePanel({
         <Button type="button" size="sm" onClick={() => navigate('/app/dashboard')}>
           {text('Back to Dashboard', 'ড্যাশবোর্ডে ফিরুন')}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={() => navigate('/app/settings/business')}>
-          {text('Open Settings', 'সেটিংস খুলুন')}
-        </Button>
+        {canOpenSettings && (
+          <Button type="button" variant="outline" size="sm" onClick={() => navigate('/app/settings')}>
+            {text('Open Settings', 'সেটিংস খুলুন')}
+          </Button>
+        )}
       </div>
     </section>
   );

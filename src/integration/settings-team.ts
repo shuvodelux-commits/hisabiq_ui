@@ -373,3 +373,217 @@ export async function setTenantUserDisabled(
     signal?.removeEventListener('abort', abort);
   }
 }
+
+export interface CreateTenantUserInput {
+  displayName: string;
+  phone: string;
+  password: string;
+  roleId: string;
+  email?: string | null;
+}
+
+/** Phase 2B: Create a new business team login principal via POST /api/v1/users. */
+export async function createTenantUser(
+  accessToken: string,
+  input: CreateTenantUserInput,
+  signal?: AbortSignal,
+  timeoutMs = 12_000,
+): Promise<{ data: ServerUser }> {
+  if (!record(input) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) return invalid();
+  const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+  const phone = typeof input.phone === 'string' ? input.phone.trim().replace(/[\s-]/g, '') : '';
+  const password = typeof input.password === 'string' ? input.password : '';
+  const roleId = typeof input.roleId === 'string' ? input.roleId : '';
+  if (displayName.length < 1 || displayName.length > 120 ||
+      phone.length < 11 || phone.length > 20 ||
+      password.length < 8 || password.length > 200 ||
+      !id(roleId)) return invalid();
+  if (input.email !== undefined && input.email !== null && typeof input.email !== 'string') return invalid();
+  const emailTrimmed = typeof input.email === 'string' ? input.email.trim() : '';
+  if (emailTrimmed.length > 254) return invalid();
+
+  const body: Record<string, unknown> = { displayName, phone, password, roleId };
+  if (emailTrimmed.length > 0) body.email = emailTrimmed;
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const deadline = globalThis.setTimeout(abort, timeoutMs);
+  try {
+    return await requestJson({
+      method: 'POST',
+      path: '/api/v1/users',
+      accessToken,
+      body,
+      signal: controller.signal,
+    }, (raw: unknown) => {
+      if (!record(raw) || !exactKeys(raw, ['data']) || !serverUser(raw.data)) return invalid();
+      if (raw.data.roleId !== roleId || raw.data.displayName !== displayName) return invalid();
+      return { data: raw.data };
+    });
+  } finally {
+    globalThis.clearTimeout(deadline);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/** Phase 2B: Update a verified team member's role (and optionally name) with step-up password confirmation. */
+export async function updateTenantUserRole(
+  accessToken: string,
+  verifiedUser: ServerUser,
+  requestedName: string,
+  nextRoleId: string,
+  confirmPassword: string,
+  signal?: AbortSignal,
+  timeoutMs = 12_000,
+): Promise<{ data: ServerUser }> {
+  if (!serverUser(verifiedUser) || typeof requestedName !== 'string' ||
+      !id(nextRoleId) || nextRoleId === verifiedUser.roleId ||
+      typeof confirmPassword !== 'string' ||
+      confirmPassword.length < 1 || confirmPassword.length > 200 ||
+      !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) return invalid();
+  const displayName = requestedName.trim();
+  if (displayName.length < 1 || displayName.length > 120) return invalid();
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const deadline = globalThis.setTimeout(abort, timeoutMs);
+  try {
+    return await requestJson({
+      method: 'PATCH',
+      path: `/api/v1/users/${verifiedUser.id}`,
+      accessToken,
+      body: { displayName, roleId: nextRoleId, confirmPassword },
+      signal: controller.signal,
+    }, (raw: unknown) => {
+      if (!record(raw) || !exactKeys(raw, ['data']) || !serverUser(raw.data)) return invalid();
+      if (raw.data.id !== verifiedUser.id || raw.data.roleId !== nextRoleId ||
+          raw.data.displayName !== displayName) return invalid();
+      return { data: raw.data };
+    });
+  } finally {
+    globalThis.clearTimeout(deadline);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export interface CreateTenantRoleInput {
+  name: string;
+  permissions: string[];
+  cashRefundPerReturnMinor?: number | null;
+  cashRefundPerDayMinor?: number | null;
+}
+
+/** Phase 2B: Create a custom tenant role via POST /api/v1/roles. */
+export async function createTenantRole(
+  accessToken: string,
+  input: CreateTenantRoleInput,
+  signal?: AbortSignal,
+  timeoutMs = 12_000,
+): Promise<{ data: ServerRole }> {
+  if (!record(input) || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) return invalid();
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (name.length < 2 || name.length > 60) return invalid();
+  if (!Array.isArray(input.permissions) || input.permissions.length === 0 || !input.permissions.every(nonblank)) {
+    return invalid();
+  }
+  const perReturn = input.cashRefundPerReturnMinor;
+  const perDay = input.cashRefundPerDayMinor;
+  if (perReturn !== undefined && !refundLimit(perReturn)) return invalid();
+  if (perDay !== undefined && !refundLimit(perDay)) return invalid();
+
+  const body: Record<string, unknown> = {
+    name,
+    permissions: Array.from(new Set(input.permissions)),
+    ...(perReturn !== undefined ? { cashRefundPerReturnMinor: perReturn } : {}),
+    ...(perDay !== undefined ? { cashRefundPerDayMinor: perDay } : {}),
+  };
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const deadline = globalThis.setTimeout(abort, timeoutMs);
+  try {
+    return await requestJson({
+      method: 'POST',
+      path: '/api/v1/roles',
+      accessToken,
+      body,
+      signal: controller.signal,
+    }, (raw: unknown) => {
+      if (!record(raw) || !exactKeys(raw, ['data']) || !roleDetail(raw.data)) return invalid();
+      return { data: raw.data };
+    });
+  } finally {
+    globalThis.clearTimeout(deadline);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export interface UpdateTenantRoleInput {
+  name?: string;
+  permissions?: string[];
+  cashRefundPerReturnMinor?: number | null;
+  cashRefundPerDayMinor?: number | null;
+}
+
+/** Phase 2B: Update an unlocked tenant role via PATCH /api/v1/roles/:id. */
+export async function updateTenantRole(
+  accessToken: string,
+  roleId: string,
+  input: UpdateTenantRoleInput,
+  signal?: AbortSignal,
+  timeoutMs = 12_000,
+): Promise<{ data: ServerRole }> {
+  if (!id(roleId) || !record(input) || !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 || timeoutMs > 120_000) return invalid();
+  if (input.name === undefined && input.permissions === undefined &&
+      input.cashRefundPerReturnMinor === undefined && input.cashRefundPerDayMinor === undefined) return invalid();
+
+  const body: Record<string, unknown> = {};
+  if (input.name !== undefined) {
+    const trimmed = typeof input.name === 'string' ? input.name.trim() : '';
+    if (trimmed.length < 2 || trimmed.length > 60) return invalid();
+    body.name = trimmed;
+  }
+  if (input.permissions !== undefined) {
+    if (!Array.isArray(input.permissions) || input.permissions.length === 0 || !input.permissions.every(nonblank)) {
+      return invalid();
+    }
+    body.permissions = Array.from(new Set(input.permissions));
+  }
+  if (input.cashRefundPerReturnMinor !== undefined) {
+    if (!refundLimit(input.cashRefundPerReturnMinor)) return invalid();
+    body.cashRefundPerReturnMinor = input.cashRefundPerReturnMinor;
+  }
+  if (input.cashRefundPerDayMinor !== undefined) {
+    if (!refundLimit(input.cashRefundPerDayMinor)) return invalid();
+    body.cashRefundPerDayMinor = input.cashRefundPerDayMinor;
+  }
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const deadline = globalThis.setTimeout(abort, timeoutMs);
+  try {
+    return await requestJson({
+      method: 'PATCH',
+      path: `/api/v1/roles/${roleId}`,
+      accessToken,
+      body,
+      signal: controller.signal,
+    }, (raw: unknown) => {
+      if (!record(raw) || !exactKeys(raw, ['data']) || !roleDetail(raw.data)) return invalid();
+      if (raw.data.id !== roleId) return invalid();
+      return { data: raw.data };
+    });
+  } finally {
+    globalThis.clearTimeout(deadline);
+    signal?.removeEventListener('abort', abort);
+  }
+}

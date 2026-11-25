@@ -34,14 +34,19 @@ export function SessionProvider({ mode, children }: { mode: IntegrationMode; chi
       if (active) setBootstrapDone(true);
     });
     const activity = () => store.recordActivity();
+    const onUnload = () => store.suspendForUnload();
     window.addEventListener('keydown', activity, { passive: true });
     window.addEventListener('pointerdown', activity, { passive: true });
     window.addEventListener('touchstart', activity, { passive: true });
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
     return () => {
       active = false;
       window.removeEventListener('keydown', activity);
       window.removeEventListener('pointerdown', activity);
       window.removeEventListener('touchstart', activity);
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
       store.dispose();
     };
   }, [mode, store]);
