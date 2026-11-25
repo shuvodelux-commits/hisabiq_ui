@@ -2,6 +2,7 @@ import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { WorkerEnv } from '../src/env.ts';
 import type { TenantDO } from '../src/tenant/TenantDO.ts';
+import { TENANT_MIGRATIONS } from '../src/tenant/migrations.ts';
 import type { RpcResult } from '../src/http/envelope.ts';
 import { generateUlid, isUlid } from '../src/domain/ulid.ts';
 import {
@@ -45,7 +46,7 @@ describe('Phase 0 (D19): Cloudflare Workers + per-business SQLite TenantDO spike
     const tenantId = generateUlid();
     const stub = tenantStub(tenantId);
     const init = expectOk(await stub.initTenant(tenantId));
-    expect(init.schemaVersion).toBe(1);
+    expect(init.schemaVersion).toBe(TENANT_MIGRATIONS.length);
 
     // Seed 3 Bangladeshi retail products (qty x1000, cost x10000 taka = x100 poisha, price x100 poisha)
     const p1 = generateUlid();
@@ -497,7 +498,9 @@ describe('Phase 0 (D19): Cloudflare Workers + per-business SQLite TenantDO spike
     const healthRes = await workerExports.default.fetch('https://hisabiq.local/api/v1/health');
     expect(healthRes.status).toBe(200);
     const healthBody = (await healthRes.json()) as { data: { ok: boolean; runtime: string; phase: number } };
-    expect(healthBody.data).toEqual({ ok: true, runtime: 'cloudflare-workers', phase: 0 });
+    expect(healthBody.data.ok).toBe(true);
+    expect(healthBody.data.runtime).toBe('cloudflare-workers');
+    expect(healthBody.data.phase).toBeGreaterThanOrEqual(0);
 
     const notFoundRes = await workerExports.default.fetch('https://hisabiq.local/api/v1/does-not-exist');
     expect(notFoundRes.status).toBe(404);

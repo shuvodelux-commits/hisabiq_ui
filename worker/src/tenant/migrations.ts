@@ -102,4 +102,56 @@ export const TENANT_MIGRATIONS: readonly TenantMigration[] = [
       )`,
     ],
   },
+  {
+    version: 2,
+    name: '0002_foundation_auth_coa',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS business_settings (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS roles (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        is_system INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS role_permissions (
+        role_id TEXT NOT NULL,
+        permission_code TEXT NOT NULL,
+        PRIMARY KEY (role_id, permission_code),
+        FOREIGN KEY (role_id) REFERENCES roles(id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS tenant_users (
+        user_id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        role_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'DISABLED')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (role_id) REFERENCES roles(id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS accounts_gl (
+        code TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE')),
+        normal_side TEXT NOT NULL CHECK (normal_side IN ('DEBIT', 'CREDIT')),
+        is_system INTEGER NOT NULL DEFAULT 1 CHECK (is_system IN (0, 1))
+      )`,
+      `CREATE TABLE IF NOT EXISTS money_accounts (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('CASH', 'BANK', 'MFS')),
+        gl_account_code TEXT NOT NULL,
+        is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+        status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE')),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (gl_account_code) REFERENCES accounts_gl(code)
+      )`,
+    ],
+  },
 ];

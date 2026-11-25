@@ -1,21 +1,25 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { WorkerEnv } from './env.ts';
+import type { AuthContextVariables } from './http/authMiddleware.ts';
 import { buildErrorEnvelope, DomainError } from './http/envelope.ts';
+import { createAuthRoutes } from './auth/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
-const app = new Hono<{ Bindings: WorkerEnv }>();
+const app = new Hono<{ Bindings: WorkerEnv; Variables: AuthContextVariables }>();
 
 app.get('/api/v1/health', (c) =>
   c.json({
     data: {
       ok: true,
       runtime: 'cloudflare-workers',
-      phase: 0,
+      phase: 1,
     },
   }),
 );
+
+app.route('/', createAuthRoutes());
 
 app.all('/api/*', (c) =>
   c.json(buildErrorEnvelope('NOT_FOUND', `API endpoint not found: ${c.req.path}`), 404),

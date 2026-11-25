@@ -1,8 +1,35 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { WorkerEnv } from '../env.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
+import { isValidIanaTimezone } from '../auth/jwt.ts';
+import { DEFAULT_GL_ACCOUNTS, SYSTEM_ROLES } from '../domain/permissions.ts';
 import { DomainError, type RpcResult } from '../http/envelope.ts';
 import { TENANT_MIGRATIONS } from './migrations.ts';
+
+export interface ProvisionTenantInput {
+  tenantId: string;
+  businessName: string;
+  timezone?: string;
+  ownerUserId: string;
+  ownerUsername: string;
+  ownerDisplayName: string;
+  ownerRoleCode?: string;
+}
+
+export interface MemberAccessView {
+  tenantId: string;
+  businessName: string;
+  timezone: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  roleCode: string;
+  roleName: string;
+  permissions: string[];
+  glAccountsCount: number;
+  rolesCount: number;
+  defaultCashAccountId: string | null;
+}
 
 export interface SeedProductInput {
   id: string;
@@ -244,6 +271,223 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         .exec<{ max_v: number }>('SELECT COALESCE(MAX(version), 0) AS max_v FROM schema_migrations')
         .one();
       return { tenantId, schemaVersion: versionRow.max_v };
+    });
+  }
+
+  async provisionTenant(
+    input: ProvisionTenantInput,
+  ): Promise<RpcResult<{ tenantId: string; schemaVersion: number; defaultCashAccountId: string }>> {
+    return this.runRpc(() => {
+      if (!isUlid(input.tenantId)) {
+        throw new DomainError('INVALID_TENANT_ID', 'Tenant ID must be a valid ULID', 400);
+      }
+      if (!isUlid(input.ownerUserId)) {
+        throw new DomainError('VALIDATION_ERROR', 'ownerUserId must be a valid ULID', 400);
+      }
+      const businessName = input.businessName.trim();
+      const ownerUsername = input.ownerUsername.trim();
+      const ownerDisplayName = input.ownerDisplayName.trim();
+      const timezone = (input.timezone ?? 'Asia/Dhaka').trim();
+      const ownerRoleCode = (input.ownerRoleCode ?? 'owner').trim().toLowerCase();
+
+      if (!businessName || businessName.length > 200) {
+        throw new DomainError('VALIDATION_ERROR', 'businessName must be 1..200 characters', 400);
+      }
+      if (!ownerUsername || !ownerDisplayName) {
+        throw new DomainError('VALIDATION_ERROR', 'ownerUsername and ownerDisplayName are required', 400);
+      }
+      if (!isValidIanaTimezone(timezone)) {
+        throw new DomainError('VALIDATION_ERROR', 'Invalid IANA timezone', 400);
+      }
+
+      const sql = this.ctx.storage.sql;
+      const nowIso = new Date().toISOString();
+      let defaultCashAccountId = '';
+
+      this.ctx.storage.transactionSync(() => {
+        const existing = sql
+          .exec<{ value: string }>("SELECT value FROM tenant_meta WHERE key = 'tenant_id'")
+          .toArray();
+        if (existing.length > 0) {
+          if (existing[0].value !== input.tenantId) {
+            throw new DomainError('TENANT_MISMATCH', 'Durable Object already bound to another tenant', 403);
+          }
+          // Already provisioned for this tenant: return idempotently without mutating business_name, timezone, or users.
+          const existingCash = sql
+            .exec<{ id: string }>("SELECT id FROM money_accounts WHERE code = 'CASH:MAIN' LIMIT 1")
+            .toArray();
+          if (existingCash.length > 0) {
+            defaultCashAccountId = existingCash[0].id;
+            return;
+          }
+        }
+
+        sql.exec("INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('tenant_id', ?)", input.tenantId);
+        sql.exec("INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('sale_seq', '0')");
+        sql.exec("INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('business_name', ?)", businessName);
+        sql.exec("INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('timezone', ?)", timezone);
+
+        sql.exec(
+          `INSERT OR IGNORE INTO business_settings (key, value_json, updated_at)
+           VALUES ('business', ?, ?)`,
+          JSON.stringify({ businessName, timezone, currency: 'BDT', cashSessionEnabled: false }),
+          nowIso,
+        );
+
+        // Seed default Bangladeshi Chart of Accounts
+        for (const acct of DEFAULT_GL_ACCOUNTS) {
+          sql.exec(
+            `INSERT OR IGNORE INTO accounts_gl (code, name, kind, normal_side, is_system)
+             VALUES (?, ?, ?, ?, 1)`,
+            acct.code,
+            acct.name,
+            acct.kind,
+            acct.normalSide,
+          );
+        }
+
+        // Seed default Main Cash Drawer money account
+        const existingCash = sql
+          .exec<{ id: string }>("SELECT id FROM money_accounts WHERE code = 'CASH:MAIN'")
+          .toArray();
+        if (existingCash.length > 0) {
+          defaultCashAccountId = existingCash[0].id;
+        } else {
+          defaultCashAccountId = generateUlid();
+          sql.exec(
+            `INSERT INTO money_accounts (id, code, name, type, gl_account_code, is_default, status, created_at)
+             VALUES (?, 'CASH:MAIN', 'Main Cash', 'CASH', 'CASH:MAIN', 1, 'ACTIVE', ?)`,
+            defaultCashAccountId,
+            nowIso,
+          );
+        }
+
+        // Seed default system roles and permissions
+        const roleIdByCode = new Map<string, string>();
+        for (const roleDef of SYSTEM_ROLES) {
+          const found = sql
+            .exec<{ id: string }>('SELECT id FROM roles WHERE code = ?', roleDef.code)
+            .toArray();
+          const roleId = found.length > 0 ? found[0].id : generateUlid();
+          roleIdByCode.set(roleDef.code, roleId);
+          if (found.length === 0) {
+            sql.exec(
+              'INSERT INTO roles (id, code, name, is_system, created_at) VALUES (?, ?, ?, 1, ?)',
+              roleId,
+              roleDef.code,
+              roleDef.name,
+              nowIso,
+            );
+          }
+          for (const perm of roleDef.permissions) {
+            sql.exec(
+              'INSERT OR IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)',
+              roleId,
+              perm,
+            );
+          }
+        }
+
+        const assignedRoleId = roleIdByCode.get(ownerRoleCode);
+        if (!assignedRoleId) {
+          throw new DomainError('VALIDATION_ERROR', `Unknown role code: ${ownerRoleCode}`, 400);
+        }
+
+        sql.exec(
+          `INSERT OR IGNORE INTO tenant_users (user_id, username, display_name, role_id, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`,
+          input.ownerUserId,
+          ownerUsername,
+          ownerDisplayName,
+          assignedRoleId,
+          nowIso,
+          nowIso,
+        );
+      });
+
+      const versionRow = sql
+        .exec<{ max_v: number }>('SELECT COALESCE(MAX(version), 0) AS max_v FROM schema_migrations')
+        .one();
+      return {
+        tenantId: input.tenantId,
+        schemaVersion: versionRow.max_v,
+        defaultCashAccountId,
+      };
+    });
+  }
+
+  async getMemberAccess(tenantId: string, userId: string): Promise<RpcResult<MemberAccessView>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      if (!isUlid(userId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId must be a valid ULID', 400);
+      }
+      const sql = this.ctx.storage.sql;
+      const metaRows = sql
+        .exec<{ key: string; value: string }>(
+          "SELECT key, value FROM tenant_meta WHERE key IN ('business_name', 'timezone')",
+        )
+        .toArray();
+      const meta = new Map(metaRows.map((r) => [r.key, r.value]));
+
+      const userRows = sql
+        .exec<{
+          user_id: string;
+          username: string;
+          display_name: string;
+          status: string;
+          role_id: string;
+          role_code: string;
+          role_name: string;
+        }>(
+          `SELECT u.user_id, u.username, u.display_name, u.status, u.role_id, r.code AS role_code, r.name AS role_name
+           FROM tenant_users u
+           JOIN roles r ON r.id = u.role_id
+           WHERE u.user_id = ?`,
+          userId,
+        )
+        .toArray();
+
+      if (userRows.length === 0) {
+        throw new DomainError('FORBIDDEN', 'User is not a member of this business', 403);
+      }
+      const member = userRows[0];
+      if (member.status !== 'ACTIVE') {
+        throw new DomainError('ACCOUNT_DISABLED', 'User account is disabled in this business', 403);
+      }
+
+      const perms = sql
+        .exec<{ permission_code: string }>(
+          'SELECT permission_code FROM role_permissions WHERE role_id = ? ORDER BY permission_code',
+          member.role_id,
+        )
+        .toArray()
+        .map((r) => r.permission_code);
+
+      const glAccountsCount = sql
+        .exec<{ c: number }>('SELECT COUNT(*) AS c FROM accounts_gl')
+        .one().c;
+      const rolesCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM roles').one().c;
+      const cashRow = sql
+        .exec<{ id: string }>(
+          "SELECT id FROM money_accounts WHERE type = 'CASH' AND is_default = 1 AND status = 'ACTIVE' LIMIT 1",
+        )
+        .toArray();
+
+      return {
+        tenantId,
+        businessName: meta.get('business_name') ?? 'HisabIQ Business',
+        timezone: meta.get('timezone') ?? 'Asia/Dhaka',
+        userId: member.user_id,
+        username: member.username,
+        displayName: member.display_name,
+        roleCode: member.role_code,
+        roleName: member.role_name,
+        permissions: perms,
+        glAccountsCount,
+        rolesCount,
+        defaultCashAccountId: cashRow[0]?.id ?? null,
+      };
     });
   }
 

@@ -1,0 +1,5 @@
+# Copy to .dev.vars at repository root for local `wrangler dev` (never commit real secrets!)
+JWT_SECRET=replace-with-at-least-32-random-bytes-for-local-dev-only
+PBKDF2_ITERATIONS=10000
+ACCESS_TOKEN_TTL_SECONDS=900
+REFRESH_TOKEN_TTL_DAYS=30
