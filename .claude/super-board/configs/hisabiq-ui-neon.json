@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "description": "HisabIQ Gemini Neon Super Build & Super Board config (single-worker, draft PR, human merge)",
+  "project": {
+    "owner": "shuvodelux-commits",
+    "title": "HisabIQ Nest Adoption",
+    "number": 2
+  },
+  "worker_backend": "neon-in-session",
+  "host": "gemini-neon",
+  "neon": {
+    "model": "gemini-neon",
+    "subagent_qa": true,
+    "subagent_review": true
+  },
+  "super_board_pin": "d0b7d5a6850614ca809477c1af43d5d7da408726",
+  "target": {
+    "type": "repo",
+    "url": null
+  },
+  "repo": {
+    "path": ".",
+    "remote": "https://github.com/shuvodelux-commits/hisabiq_ui"
+  },
+  "base_branch": "main",
+  "timezone": "Asia/Dhaka",
+  "columns": [
+    "Backlog",
+    "Ready",
+    "Building",
+    "QA",
+    "Review",
+    "Blocked",
+    "Done"
+  ],
+  "labels": ["qa", "bug", "feature", "cloudflare-backend"],
+  "paths": {
+    "project_md": null,
+    "pre_flight_md": null,
+    "runs_dir": null
+  },
+  "human_approves_merge": true,
+  "merge_policy": {
+    "default": "human",
+    "auto_max_lines": 400,
+    "allow_auto_on_production": false
+  },
+  "migrations": {
+    "globs": ["worker/src/control/migrations/*.sql", "worker/src/tenant/migrations/*.sql"],
+    "allowed_envs": ["local", "test"],
+    "target_env": "test",
+    "commands": {},
+    "checks": {},
+    "human_steps": ["production Cloudflare Workers/D1/DO deploy requires explicit owner approval"]
+  },
+  "max_workers": 1,
+  "no_progress_cycles": 6,
+  "rebuild_cap": 2,
+  "truth_gate": "non-trivial",
+  "truth_threshold": 70,
+  "verify_commands": [
+    "node_modules/.bin/tsc --noEmit",
+    "npm run lint",
+    "npm run check:ui-contract",
+    "npm test",
+    "npm run build"
+  ],
+  "collect": {
+    "sources": ["github"],
+    "window_days": 14,
+    "custom": []
+  },
+  "notifications": {
+    "channel": "session",
+    "bot_identity": "shuvodelux-commits"
+  },
+  "calibration": {
+    "enabled": false
+  }
+}

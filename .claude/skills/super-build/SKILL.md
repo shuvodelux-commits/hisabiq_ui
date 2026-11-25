@@ -1,63 +1,47 @@
 ---
 name: super-build
-description: Safely execute one explicitly authorized HisabIQ GitHub Project #2 issue using native Codex GPT-6.1-Sol Medium, a clean source-pinned worktree, TDD and a human-approved draft PR.
+description: Gemini Neon Super Build for HisabIQ — safely executes one explicitly authorized GitHub Issue / Project #2 Ready card using pinned vendor/super-board (d0b7d5a6850614ca809477c1af43d5d7da408726), test-first (TDD), isolated branch/worktree, draft PR only, human merge only.
 ---
+# HisabIQ: Gemini Neon Super Build
 
-# HisabIQ: single-issue native Codex Super Build
+**Scope:** `shuvodelux-commits/hisabiq_ui` (frontend + Cloudflare Workers backend in `worker/` per D19).
+This skill runs **in-session on Gemini Neon** using the pinned `vendor/super-board` submodule (`d0b7d5a6850614ca809477c1af43d5d7da408726`). It never invokes legacy headless `claude -p` or `codex exec` dispatchers, never enumerates/runs the whole Ready queue without authorization, and never auto-merges or deploys.
 
-**Scope:** HisabIQ frontend repository `shuvodelux-commits/hisabiq_ui`. This is a
-small Codex-native builder integration, **not** the vendored legacy standalone
-board dispatcher. Never enumerate or dispatch all Ready cards. Never replace
-existing Magic Patterns React components or financial behavior.
+> **Backup note:** The prior ChatGPT/Codex super-build skill and config are preserved verbatim in `.backup/super-build-chatgpt-codex/`.
 
-## Mandatory preflight
+## Mandatory preflight (fail closed)
 
-1. Read current `AGENTS.md`, the assigned issue, all issue comments and the
-   exact frontend/back-end sources. Confirm scope/approval and classify
-   REUSE / ADAPT / EXTEND / BLOCK in the issue before writing code.
-2. Read **live GitHub Project #2** and verify that the single requested card
-   is an open Issue in the correct repository, in **Ready**, with no duplicate
-   worker, `loop:in-progress`, halted or human-gated label. A **Blocked** card
-   is a STOP, even if a supplied JSON copy claims Ready.
-3. Check `df -h /`, active workers, clean worktrees, full SHAs, exact origin
-   and the accepted backend source/QA pin. Reuse safe existing test resources;
-   stop rather than multiply checkouts when disk is below the agreed threshold.
-4. Use `.claude/super-board/configs/hisabiq-ui-mod001.json` (Project #2,
-   frontend `main`, one worker, human merge). The source-pinned vendor
-   helper references in `.claude/bin` are required. Initialize the pinned
-   vendor dependency with `git submodule update --init -- vendor/super-board`
-   before native readiness; do not fetch
-   unreviewed remote scripts dynamically.
-5. Use **only** the verified NestSherERP native Codex single-card guard and
-   build lane, not an older global standalone skill. It requires explicit
-   `gpt-6.1-sol` and `model_reasoning_effort=medium` in the actual
-   `codex exec` arguments. Confirm that guard/lane code and CLI match the
-   audited adoption-source files before running.
-6. For **--only 548**, preserve accepted immutable Nest QA pin
-   `57585270eda42f89748bbd01b134a5e1ed805f6b` until separately reviewed.
-   Invoke the backend-owned guard with `--only 548`, exact
-   `--frontend-sha`, `--backend-sha`, `--backend-runtime-root`,
-   `--repo-root`, and `--config`
-   arguments. Do not substitute latest adoption HEAD, backend main, or a
-   different local checkout for its required source pair.
-7. Fail closed if the guard, vendor helper, lock, login, role, source pin,
-   runner, live board or real worker access is absent. Do not forge an
-   authorization or waive a required test to complete a ticket.
+1. **Read governance & scope:** Read current `AGENTS.md`, the assigned GitHub issue (and all comments), `docs/integration/DECISIONS.md` (including D19 for Cloudflare backend work), and the exact affected source files. Confirm scope/approval and classify `REUSE / ADAPT / EXTEND / BLOCK` before writing code.
+2. **Initialize pinned `vendor/super-board`:** Ensure `vendor/super-board` is initialized at commit `d0b7d5a6850614ca809477c1af43d5d7da408726`:
+   ```bash
+   git submodule update --init -- vendor/super-board
+   ```
+   Verify host detection and read-only GitHub helper:
+   ```bash
+   .claude/bin/super-board-host-neon.sh --config .claude/super-board/configs/hisabiq-ui-neon.json
+   python3 .claude/bin/super-board-github-read.py --check
+   ```
+   Fail closed if the submodule, host check (`gemini-neon`), `gh auth status`, or `jq`/`python3` is missing.
+3. **Board & preflight guard:** Use `.claude/super-board/configs/hisabiq-ui-neon.json` (Project #2, `main`, `max_workers: 1`, `human_approves_merge: true`). For GitHub Project #2 cards, verify via `.claude/bin/super-board-card.sh` and `.claude/bin/super-board-preflight.sh` that the single requested issue is open, in **Ready** (or explicitly owner-authorized in the current session), and has no `loop:in-progress`, `loop:halted`, or `human-gated` label. A **Blocked** card is a STOP.
+4. **Workspace & disk safety:** Check `df -h /` (target ≥ 23 GB free), `git status --porcelain`, and existing worktrees. Record exact base SHA and branch name. Never run `git clean -fdx` or mass `rm -rf`.
 
-## Build and verification
+## Build and verification (TDD, single-issue, draft PR)
 
-- One issue, one branch, one worker; tests-first RED → GREEN → refactor.
-- Keep source changes within the exact reviewed issue file allowlist. For
-  #548 this is **test-only** Invoice Studio logo acceptance; do not edit
-  React UI, backend, finance, auth, migrations or global feature flags.
-- Full TypeScript, ESLint, UI contract, unit, build and relevant Playwright
-  checks are mandatory. Real two-tenant React→Nest→disposable PostgreSQL16
-  checks must be executed and recorded for any claim of live logo acceptance.
-- The backend remains **read-only** to this frontend tooling/QA task; do not edit its services, schemas, migrations or deployment settings.
-- Production `VITE_CONNECTED_INVOICE_LOGO_WRITES` remains OFF. A test-scoped
-  override cannot authorize a production setting change.
-- Record actual commands, exit codes, exact frontend/backend SHAs, CI links,
-  negative cases and unresolved gates. Mocks are not signed API/PG16 evidence.
-- Submit a **draft PR** for independent Super QA and Super Review. **No merge**,
-  deployment, backend edits or Project Done transition without explicit owner
-  approval. Never represent a partial/preflight run as a successful build.
+1. **One issue, one branch:** Create an isolated branch (e.g., `issue-<N>-<slug>` or scoped feature branch) from the verified base commit. Stay strictly inside the approved issue file allowlist.
+2. **Test-first (RED → GREEN → refactor):**
+   - Write meaningful automated tests covering the complete applicable scenario matrix (happy path, invalid input, boundary/rounding, missing/denied/inactive source, role/permission, tenant isolation, concurrency, idempotency, rollback, UI keyboard/touch/mobile/a11y where relevant).
+   - For Cloudflare backend (`worker/`): run isolated Workers-runtime tests (`@cloudflare/vitest-pool-workers` / Miniflare) against fresh per-tenant `TenantDO` + Control D1 instances, contract decoder checks, and Playwright connected-mode E2E against `wrangler dev`.
+   - For frontend UI: preserve Magic Patterns tokens, 36px/48px control heights, Products table typography, shared cart/picker components, and bilingual helpers.
+3. **Mandatory verification gates (run all applicable commands and record exit codes):**
+   - `node_modules/.bin/tsc --noEmit`
+   - `npm run lint`
+   - `npm run check:ui-contract`
+   - `npm test`
+   - `npm run build`
+   - Worker/Miniflare test suite and relevant Playwright E2E scripts when touched.
+   Any failing, skipped, or blocked required scenario means **NOT VERIFIED / NOT MERGE-READY**.
+4. **Fresh self-review / QA pass:** Before opening the draft PR, review the full diff (or delegate a fresh read-only review subagent) against acceptance criteria, security/tenant isolation, accounting invariants, and UI contracts.
+5. **Draft PR handoff (never merge or deploy):**
+   - Push the branch and open a **draft PR** (`gh pr create --draft`) referencing the issue, mapping **business scenario → test file/case → actual result**, exact executed commands, exit codes, and base/head SHAs.
+   - Move the Project #2 card to `QA` via `.claude/bin/super-board-card.sh` when operating on a board card.
+   - **No merge**, no production deploy, no destructive migration, and no `Done` transition without explicit owner approval.
