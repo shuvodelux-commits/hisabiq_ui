@@ -50,7 +50,7 @@ export function GeneralSettingsSection({
   const bridge = useMagicSettingsState();
   const {state:tenant,currentAuthority,save}=useTenantSettings();
   const {text}=useUiCopy();
-  const {mode, snapshot}=useSession();
+  const {mode, snapshot, store}=useSession();
   const [cashFeedback,setCashFeedback]=useState('');
   const [cashSaving, setCashSaving] = useState(false);
   const [cashNeedsReview, setCashNeedsReview] = useState(false);
@@ -100,19 +100,28 @@ export function GeneralSettingsSection({
   const changed = bridge.connected ? [] : all.filter(f => draft[f.key] !== baseline[f.key]);
   const dirty = bridge.connected ? liveDirty : changed.length > 0;
 
+  const principalKey = mode === 'connected' && snapshot.status === 'authenticated'
+    ? `${snapshot.tenantId}:${snapshot.userId}`
+    : `${mode}:${snapshot.status}`;
+
   useEffect(() => {
     // The previous identity's in-flight write is no longer authorized.
     setSaving(false);
     setCashSaving(false);
     setCashNeedsReview(false);
-    setCashFeedback('');
-    setFeedback('');
     setErrors({});
     return () => {
       pendingWrite.current?.abort();
+      pendingWrite.current = null;
       cashPendingWrite.current?.abort();
+      cashPendingWrite.current = null;
     };
   }, [identity]);
+
+  useEffect(() => {
+    setCashFeedback('');
+    setFeedback('');
+  }, [principalKey]);
 
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
@@ -176,6 +185,7 @@ export function GeneralSettingsSection({
       const response = await updateBusinessProfile(token, verified, name, controller.signal);
       if (controller.signal.aborted || identityRef.current !== requestIdentity) return;
       if (!bridge.server.acceptWrite(response.data)) return;
+      void store.revalidateAccess().catch(() => undefined);
       setLiveNameDraft(null);
       setFeedback('Business name saved and verified by the server. · ব্যবসার নাম সার্ভারে সংরক্ষিত হয়েছে।');
     } catch (error: unknown) {

@@ -36,9 +36,9 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
   const navigate = useNavigate();
   const [dirty, setDirty] = useState(false);
   const [pendingUrl, setPendingUrl] = useState<string | null>(null);
-  const identity = snapshot.status === 'authenticated'
-    ? [snapshot.tenantId, snapshot.userId, snapshot.epoch].join(':') : '';
-  useEffect(() => { setDirty(false); setPendingUrl(null); }, [identity, section]);
+  const principalKey = snapshot.status === 'authenticated'
+    ? [snapshot.tenantId, snapshot.userId].join(':') : '';
+  useEffect(() => { setDirty(false); setPendingUrl(null); }, [principalKey, section]);
 
   if (snapshot.status !== 'authenticated') return null;
   const canBusiness = snapshot.permissions.includes('settings.setting.view');
@@ -46,19 +46,29 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
   const canRoles = snapshot.permissions.includes('user.role.view');
   const canTeam = canUsers || canRoles;
   const canInvoices = snapshot.permissions.includes('sale.invoice.view');
+  const canEditBusiness = snapshot.permissions.includes('settings.setting.edit');
+  const canEditFinance = snapshot.permissions.includes('settings.module.toggle');
+  const canEditTeam =
+    snapshot.permissions.includes('user.account.create') ||
+    snapshot.permissions.includes('user.account.edit') ||
+    snapshot.permissions.includes('user.account.disable') ||
+    snapshot.permissions.includes('user.role.manage');
+  const canEditInvoices = snapshot.permissions.includes('settings.setting.edit');
+
   const destinations = settingsSections.filter(item =>
-    (item.id === 'business' && canBusiness) ||
+    ((item.id === 'business' || item.id === 'finance') && canBusiness) ||
     (item.id === 'team' && canTeam) || (item.id === 'invoices' && canInvoices));
   if (!section && !connectedAuthorizationPending) {
     if (destinations.length > 0) {
       return <Navigate to={'/app/settings/' + destinations[0].id} replace />;
     }
   }
-  const authorized = (section === 'business' && canBusiness) ||
+  const authorized = ((section === 'business' || section === 'finance') && canBusiness) ||
     (section === 'team' && canTeam) ||
     (section === 'invoices' && canInvoices);
-  const supported = section === 'business' || section === 'team' || section === 'invoices';
+  const supported = section === '' || section === 'business' || section === 'finance' || section === 'team' || section === 'invoices';
   const business = settingsSections.find(item => item.id === 'business')!;
+  const finance = settingsSections.find(item => item.id === 'finance')!;
 
   const navigateWithDraft = (url: string, event: React.MouseEvent) => {
     if (!dirty) return;
@@ -79,20 +89,15 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
       You do not have permission to view this section. · এই অংশ দেখার অনুমতি নেই।
     </p>
   ) : section === 'invoices' ? (
-    <InvoiceStudio key={identity} canEdit={false} connectedReadOnly onDirtyChange={setDirty} />
+    <InvoiceStudio key={principalKey} canEdit={canEditInvoices} onDirtyChange={setDirty} />
+  ) : section === 'business' ? (
+    <GeneralSettingsSection key={`${principalKey}:business`} section={business}
+      canEdit={canEditBusiness} onDirtyChange={setDirty} />
+  ) : section === 'finance' ? (
+    <GeneralSettingsSection key={`${principalKey}:finance`} section={finance}
+      canEdit={canEditFinance} onDirtyChange={setDirty} />
   ) : (
-    <fieldset disabled className="m-0 min-w-0 border-0 p-0">
-      <p role="status" className="mb-3 rounded-md border border-ink-100 bg-ink-50 p-3 text-xs text-ink-600">
-        Connected Settings are view-only until live write acceptance is complete.
-        <span className="ml-1 font-bn">সার্ভার তথ্য দেখা যাবে; পরিবর্তন আপাতত বন্ধ।</span>
-      </p>
-      {section === 'business' ? (
-        <GeneralSettingsSection key={identity} section={business}
-          canEdit={false} onDirtyChange={setDirty} />
-      ) : (
-        <TeamSettings key={identity} canEdit={false} onDirtyChange={setDirty} />
-      )}
-    </fieldset>
+    <TeamSettings key={principalKey} canEdit={canEditTeam} onDirtyChange={setDirty} />
   );
 
   return <div className={embedded ? 'min-w-0' : 'min-h-screen bg-background'} data-connected-settings-workspace>
@@ -126,7 +131,7 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
             </Link>;
           })}
           <p className="px-2 text-[11px] text-ink-500">
-            Other ERP modules remain unavailable until integration is verified.
+            Additional settings sections connect in upcoming phases.
           </p>
         </nav>
         {embedded ? (

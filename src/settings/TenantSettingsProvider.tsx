@@ -108,7 +108,10 @@ export function TenantSettingsProvider({
   const connected = mode === 'connected';
   const [connectedAuthorizationPending, setConnectedAuthorizationPending] = useState(false);
   useEffect(() => {
-    if (!connected || !pollAuthority) return;
+    if (!connected || !pollAuthority) {
+      setConnectedAuthorizationPending(false);
+      return;
+    }
     return watchConnectedAuthority(store, setConnectedAuthorizationPending, { document, window });
   }, [connected, pollAuthority, store]);
   // Never load legacy demo business or global personal keys in connected mode.
