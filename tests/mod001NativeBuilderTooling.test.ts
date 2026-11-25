@@ -17,8 +17,8 @@ const allowedHelpers = [
   'super-board-verification-ready.py',
 ] as const;
 
-test('MOD-001 Codex builder has a local skill without a legacy Claude dispatcher', () => {
-  const skill = source('.claude/skills/super-build/SKILL.md');
+test('MOD-001 Codex builder backup preserves legacy skill without a legacy Claude dispatcher', () => {
+  const skill = source('.backup/super-build-chatgpt-codex/SKILL.md');
   assert.match(skill, /gpt-6\.1-sol/);
   assert.match(skill, /model_reasoning_effort=medium/);
   assert.match(skill, /--only 548/);
@@ -89,8 +89,8 @@ test('MOD-001 accepts only reviewed read-only helper and large-evidence prefligh
   assert.doesNotMatch(preflight, /--argjson merged/);
 });
 
-test('MOD-001 has explicit fail-closed source/Project/production rules', () => {
-  const skill = source('.claude/skills/super-build/SKILL.md');
+test('MOD-001 backup has explicit fail-closed source/Project/production rules', () => {
+  const skill = source('.backup/super-build-chatgpt-codex/SKILL.md');
   assert.match(skill, /57585270eda42f89748bbd01b134a5e1ed805f6b/);
   assert.match(skill, /Project #2/);
   assert.match(skill, /exact.*SHA/is);
