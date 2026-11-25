@@ -11,7 +11,7 @@ import { settingsSections } from '../settings/magic/settingsSections';
 import { SettingsDialog } from '../settings/ui';
 
 /** Connected-only Settings; never mount the demo AppShell or cash/finance stores. */
-export function ConnectedSettingsWorkspace() {
+export function ConnectedSettingsWorkspace({ embedded = false }: { embedded?: boolean } = {}) {
   const { pathname } = useLocation();
   const { snapshot, mode } = useSession();
   const route = /^\/app\/settings(?:\/(.*))?$/.exec(pathname);
@@ -25,12 +25,12 @@ export function ConnectedSettingsWorkspace() {
   }
   if (snapshot.status === 'locked') return <Navigate to="/login/pin" replace />;
   if (snapshot.status !== 'authenticated') return <Navigate to="/login" replace />;
-  return <TenantSettingsProvider>
-    <PageBoundary><ConnectedSettingsContent section={route[1] ?? ''} /></PageBoundary>
-  </TenantSettingsProvider>;
+  const content = <PageBoundary><ConnectedSettingsContent section={route[1] ?? ''} embedded={embedded} /></PageBoundary>;
+  if (embedded) return content;
+  return <TenantSettingsProvider>{content}</TenantSettingsProvider>;
 }
 
-function ConnectedSettingsContent({ section }: { section: string }) {
+function ConnectedSettingsContent({ section, embedded = false }: { section: string; embedded?: boolean }) {
   const { snapshot } = useSession();
   const { connectedAuthorizationPending } = useTenantSettings();
   const navigate = useNavigate();
@@ -66,8 +66,37 @@ function ConnectedSettingsContent({ section }: { section: string }) {
     setPendingUrl(url);
   };
 
-  return <div className="min-h-screen bg-background" data-connected-settings-workspace>
-    <div className="erp-settings mx-auto min-w-0 max-w-[1280px] space-y-5 px-3 py-5 sm:px-4 lg:px-6">
+  const settingsBody = connectedAuthorizationPending ? (
+    <p role="status" aria-live="polite" className="p-3 text-sm text-ink-600">
+      Verifying current permissions… · বর্তমান অনুমতি যাচাই হচ্ছে…
+    </p>
+  ) : !supported ? (
+    <p role="status" className="rounded-md border border-ink-100 p-4 text-sm text-ink-600">
+      This section is not yet connected. No preview data or local-only actions are available. · এই অংশটি এখনো সংযুক্ত নয়।
+    </p>
+  ) : !authorized ? (
+    <p role="alert" className="rounded-md border border-ink-100 p-4 text-sm text-ink-600">
+      You do not have permission to view this section. · এই অংশ দেখার অনুমতি নেই।
+    </p>
+  ) : section === 'invoices' ? (
+    <InvoiceStudio key={identity} canEdit={false} connectedReadOnly onDirtyChange={setDirty} />
+  ) : (
+    <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+      <p role="status" className="mb-3 rounded-md border border-ink-100 bg-ink-50 p-3 text-xs text-ink-600">
+        Connected Settings are view-only until live write acceptance is complete.
+        <span className="ml-1 font-bn">সার্ভার তথ্য দেখা যাবে; পরিবর্তন আপাতত বন্ধ।</span>
+      </p>
+      {section === 'business' ? (
+        <GeneralSettingsSection key={identity} section={business}
+          canEdit={false} onDirtyChange={setDirty} />
+      ) : (
+        <TeamSettings key={identity} canEdit={false} onDirtyChange={setDirty} />
+      )}
+    </fieldset>
+  );
+
+  return <div className={embedded ? 'min-w-0' : 'min-h-screen bg-background'} data-connected-settings-workspace>
+    <div className={embedded ? 'erp-settings min-w-0 space-y-5' : 'erp-settings mx-auto min-w-0 max-w-[1280px] space-y-5 px-3 py-5 sm:px-4 lg:px-6'}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-ink">
@@ -100,36 +129,15 @@ function ConnectedSettingsContent({ section }: { section: string }) {
             Other ERP modules remain unavailable until integration is verified.
           </p>
         </nav>
-        <main id="connected-settings-main" tabIndex={-1} className="min-w-0">
-          {connectedAuthorizationPending ? (
-            <p role="status" aria-live="polite" className="p-3 text-sm text-ink-600">
-              Verifying current permissions… · বর্তমান অনুমতি যাচাই হচ্ছে…
-            </p>
-          ) : !supported ? (
-            <p role="status" className="rounded-md border border-ink-100 p-4 text-sm text-ink-600">
-              This section is not yet connected. No preview data or local-only actions are available. · এই অংশটি এখনো সংযুক্ত নয়।
-            </p>
-          ) : !authorized ? (
-            <p role="alert" className="rounded-md border border-ink-100 p-4 text-sm text-ink-600">
-              You do not have permission to view this section. · এই অংশ দেখার অনুমতি নেই।
-            </p>
-          ) : section === 'invoices' ? (
-            <InvoiceStudio key={identity} canEdit={false} connectedReadOnly onDirtyChange={setDirty} />
-          ) : (
-            <fieldset disabled className="m-0 min-w-0 border-0 p-0">
-              <p role="status" className="mb-3 rounded-md border border-ink-100 bg-ink-50 p-3 text-xs text-ink-600">
-                Connected Settings are view-only until live write acceptance is complete.
-                <span className="ml-1 font-bn">সার্ভার তথ্য দেখা যাবে; পরিবর্তন আপাতত বন্ধ।</span>
-              </p>
-              {section === 'business' ? (
-                <GeneralSettingsSection key={identity} section={business}
-                  canEdit={false} onDirtyChange={setDirty} />
-              ) : (
-                <TeamSettings key={identity} canEdit={false} onDirtyChange={setDirty} />
-              )}
-            </fieldset>
-          )}
-        </main>
+        {embedded ? (
+          <div id="connected-settings-main" tabIndex={-1} className="min-w-0">
+            {settingsBody}
+          </div>
+        ) : (
+          <main id="connected-settings-main" tabIndex={-1} className="min-w-0">
+            {settingsBody}
+          </main>
+        )}
       </div>
       <SettingsDialog title="Leave without saving?"
         description="Your unsaved changes have not been confirmed by the server."

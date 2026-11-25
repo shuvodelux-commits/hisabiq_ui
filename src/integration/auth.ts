@@ -97,3 +97,115 @@ export function logoutSession(refreshToken: string, signal?: AbortSignal): Promi
 export function readMyAccess(accessToken: string, signal?: AbortSignal): Promise<MyAccessResponse> {
   return requestJson({ method: 'GET', path: '/api/v1/me', accessToken, signal }, decodeMyAccess);
 }
+
+export interface SignupRequest {
+  fullName: string;
+  phone: string;
+  password: string;
+  businessName: string;
+  timezone?: string;
+}
+
+export interface SignupResponse extends LoginResponse {
+  data: LoginResponse['data'] & {
+    tenant: { id: string; name: string };
+  };
+}
+
+export interface ConfigurePinResponse {
+  data: { hasPin: boolean };
+}
+
+export interface TenantMembershipSummary {
+  tenantId: string;
+  businessName: string;
+  roleCode: string;
+  isDefault: boolean;
+}
+
+export interface MyTenantsResponse {
+  data: {
+    currentTenantId: string;
+    tenants: TenantMembershipSummary[];
+  };
+}
+
+function decodeTenantAuth(raw: unknown): SignupResponse {
+  const base = decodeLogin(raw);
+  const data = (raw as { data: Record<string, unknown> }).data;
+  if (!record(data.tenant) || !ulid(data.tenant.id) || !nonblank(data.tenant.name)) {
+    return invalidResponse();
+  }
+  return {
+    data: {
+      ...base.data,
+      tenant: { id: data.tenant.id, name: data.tenant.name },
+    },
+  };
+}
+
+function decodeConfigurePin(raw: unknown): ConfigurePinResponse {
+  if (!record(raw) || !record(raw.data) || typeof raw.data.hasPin !== 'boolean') {
+    return invalidResponse();
+  }
+  return { data: { hasPin: raw.data.hasPin } };
+}
+
+function decodeMyTenants(raw: unknown): MyTenantsResponse {
+  if (!record(raw) || !record(raw.data)) return invalidResponse();
+  const data = raw.data;
+  if (!ulid(data.currentTenantId) || !Array.isArray(data.tenants)) return invalidResponse();
+  const tenants: TenantMembershipSummary[] = [];
+  for (const item of data.tenants) {
+    if (
+      !record(item) ||
+      !ulid(item.tenantId) ||
+      !nonblank(item.businessName) ||
+      !nonblank(item.roleCode) ||
+      typeof item.isDefault !== 'boolean'
+    ) {
+      return invalidResponse();
+    }
+    tenants.push({
+      tenantId: item.tenantId,
+      businessName: item.businessName,
+      roleCode: item.roleCode,
+      isDefault: item.isDefault,
+    });
+  }
+  return {
+    data: {
+      currentTenantId: data.currentTenantId,
+      tenants,
+    },
+  };
+}
+
+export function signupAccount(input: SignupRequest, signal?: AbortSignal): Promise<SignupResponse> {
+  return requestJson({ method: 'POST', path: '/api/v1/auth/signup', body: input, signal }, decodeTenantAuth);
+}
+
+export function configurePin(
+  accessToken: string,
+  newPin: string,
+  currentPin?: string,
+  signal?: AbortSignal,
+): Promise<ConfigurePinResponse> {
+  const body = currentPin !== undefined ? { currentPin, newPin } : { newPin };
+  return requestJson({ method: 'POST', path: '/api/v1/auth/pin', body, accessToken, signal }, decodeConfigurePin);
+}
+
+export function listMyTenants(accessToken: string, signal?: AbortSignal): Promise<MyTenantsResponse> {
+  return requestJson({ method: 'GET', path: '/api/v1/auth/tenants', accessToken, signal }, decodeMyTenants);
+}
+
+export function switchTenant(
+  accessToken: string,
+  tenantId: string,
+  signal?: AbortSignal,
+): Promise<SignupResponse> {
+  return requestJson(
+    { method: 'POST', path: '/api/v1/auth/switch-tenant', body: { tenantId }, accessToken, signal },
+    decodeTenantAuth,
+  );
+}

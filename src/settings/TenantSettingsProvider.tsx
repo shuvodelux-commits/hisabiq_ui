@@ -97,14 +97,20 @@ function connectedStorage(): Storage | null {
     return null;
   }
 }
-export function TenantSettingsProvider({ children }: { children: ReactNode }) {
+export function TenantSettingsProvider({
+  children,
+  pollAuthority = true,
+}: {
+  children: ReactNode;
+  pollAuthority?: boolean;
+}) {
   const { mode, snapshot, store } = useSession();
   const connected = mode === 'connected';
   const [connectedAuthorizationPending, setConnectedAuthorizationPending] = useState(false);
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || !pollAuthority) return;
     return watchConnectedAuthority(store, setConnectedAuthorizationPending, { document, window });
-  }, [connected, store]);
+  }, [connected, pollAuthority, store]);
   // Never load legacy demo business or global personal keys in connected mode.
   // Business fixture state remains structurally required by legacy components;
   // the connected AppShell stays gated until a separate safe-route task.

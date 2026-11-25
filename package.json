@@ -19,6 +19,7 @@
     "dev:worker": "wrangler dev --port 8787",
     "test:worker": "npm --prefix worker test",
     "typecheck:worker": "npm --prefix worker run typecheck",
+    "test:e2e:phase1b": "node scripts/phase1b-connected-cloudflare-e2e.cjs",
     "test:theme": "node scripts/theme-browser.cjs",
     "test:sidebar-target-size": "node scripts/deep-sidebar-target-size-browser.cjs",
     "test:saas": "node scripts/saas-browser.cjs",

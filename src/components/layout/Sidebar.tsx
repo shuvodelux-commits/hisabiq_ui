@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Palette, LifeBuoy } from 'lucide-react';
 import { useTenantSettings } from '../../settings/TenantSettingsProvider';
+import { useSession } from '../../integration/SessionProvider.tsx';
 import { LogoLockup, LogoMark } from '../brand/Logo';
 import { ErpNavMenu } from './ErpNavMenu';
 import { SidebarTrigger } from './SidebarTrigger';
@@ -22,8 +23,11 @@ export function Sidebar() {
   const reducedMotion = useReducedMotion();
   const pressMotion = reducedMotion ? undefined : { scale: 0.985 };
   const { state } = useTenantSettings();
+  const { mode, snapshot } = useSession();
   const [collapsed, setCollapsed] = useState(getInitialCollapsed);
-  const businessName = state.sections.business.name || 'Business';
+  const connected = mode === 'connected' && snapshot.status === 'authenticated';
+  const businessName = connected ? snapshot.businessName : (state.sections.business.name || 'Business');
+  const businessSubtitle = connected ? snapshot.timezone : text('Main branch · Dhaka', 'মূল শাখা · ঢাকা');
   const businessInitials = businessName.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'HQ';
 
   useEffect(() => {
@@ -72,7 +76,7 @@ export function Sidebar() {
       <div className="flex shrink-0 flex-col items-center gap-1 border-b border-sidebar-border pb-3">
         <SidebarTrigger collapsed={collapsed} onToggle={() => setCollapsed(false)} />
         <span
-          title={businessName + ' · ' + text('Main branch · Dhaka','মূল শাখা · ঢাকা')}
+          title={businessName + ' · ' + businessSubtitle}
           aria-label={text('Current business: ','বর্তমান ব্যবসা: ') + businessName}
           className="mt-1 flex size-9 items-center justify-center rounded-lg border border-sidebar-border bg-sidebar-accent text-xs font-semibold text-sidebar-primary"
         >
@@ -88,7 +92,7 @@ export function Sidebar() {
           <span className="block truncate text-[13px] font-semibold text-sidebar-foreground" title={businessName}>
             {businessName}
           </span>
-          <span className="mt-1 block truncate text-[11px] text-ink-500">{text('Main branch · Dhaka','মূল শাখা · ঢাকা')}</span>
+          <span className="mt-1 block truncate text-[11px] text-ink-500">{businessSubtitle}</span>
         </span>
       </div>
     )}
@@ -102,12 +106,14 @@ export function Sidebar() {
         <LifeBuoy className="size-[18px] shrink-0 text-ink-400" aria-hidden="true" />
         {!collapsed && <span>{text('Help & Support','সাহায্য ও সাপোর্ট')}</span>}
       </MotionLink>
-      <MotionLink to="/design-system" aria-label={text('Brand guide','ব্র্যান্ড গাইড')} title={collapsed ? text('Brand guide','ব্র্যান্ড গাইড') : undefined}
-        whileTap={pressMotion} transition={{ duration: reducedMotion ? 0 : MOTION_MS.navHover / 1000, ease: MOTION_EASE }}
-        className={linkStyle + ' ' + (collapsed ? 'justify-center' : 'gap-2.5 px-2.5')}>
-        <Palette className="size-[18px] shrink-0 text-ink-400" aria-hidden="true" />
-        {!collapsed && <span>{text('Brand guide','ব্র্যান্ড গাইড')}</span>}
-      </MotionLink>
+      {!connected && (
+        <MotionLink to="/design-system" aria-label={text('Brand guide','ব্র্যান্ড গাইড')} title={collapsed ? text('Brand guide','ব্র্যান্ড গাইড') : undefined}
+          whileTap={pressMotion} transition={{ duration: reducedMotion ? 0 : MOTION_MS.navHover / 1000, ease: MOTION_EASE }}
+          className={linkStyle + ' ' + (collapsed ? 'justify-center' : 'gap-2.5 px-2.5')}>
+          <Palette className="size-[18px] shrink-0 text-ink-400" aria-hidden="true" />
+          {!collapsed && <span>{text('Brand guide','ব্র্যান্ড গাইড')}</span>}
+        </MotionLink>
+      )}
     </div>
     <button
       type="button"

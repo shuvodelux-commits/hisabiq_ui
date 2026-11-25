@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Eye, EyeOff, LockKeyhole, Phone } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../com
 import { showBanglaHelper, uiText, type UiLanguage } from '../../i18n/uiCopy';
 import { AuthLayout } from './AuthLayout';
 import { useSession } from '../../integration/SessionProvider.tsx';
+import { ApiError } from '../../integration/errors.ts';
 
 type View = 'password' | 'pin' | 'accounts';
 type Info = 'google';
@@ -178,6 +179,9 @@ function LoginPreviewScreen({ view, account }: { view: View; account: typeof sam
  */
 function ConnectedLoginScreen({ view }: { view: View }) {
   const { snapshot, store } = useSession();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const workspacePending = params.get('workspace') === 'pending';
   const [language, setLanguage] = useState<UiLanguage>(() => {
     try {
       const saved = localStorage.getItem(languageKey);
@@ -201,6 +205,13 @@ function ConnectedLoginScreen({ view }: { view: View }) {
   const verified = (snapshot.status === 'authenticated' || snapshot.status === 'locked') && snapshot.userId
     ? snapshot : null;
   const knownName = verified?.displayName || verified?.username || '';
+
+  useEffect(() => {
+    if (snapshot.status === 'authenticated' && !workspacePending) {
+      navigate('/app/dashboard', { replace: true });
+    }
+  }, [snapshot.status, workspacePending, navigate]);
+
   const changeLanguage = (value: UiLanguage) => {
     setLanguage(value);
     setFailure('');
@@ -227,10 +238,32 @@ function ConnectedLoginScreen({ view }: { view: View }) {
       if (view === 'pin') await store.loginWithPin(pin);
       else await store.loginWithPassword(normalized, password);
       if (view !== 'pin') setPhone(normalized);
-    } catch {
-      setFailure(view === 'pin'
-        ? text('Unable to verify PIN. Use password sign in if needed.', 'পিন যাচাই হয়নি। প্রয়োজনে পাসওয়ার্ড দিয়ে সাইন ইন করুন।')
-        : text('Unable to verify sign in. Check your credentials or connection.', 'সাইন ইন যাচাই হয়নি। তথ্য বা সংযোগ পরীক্ষা করুন।'));
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'ACCOUNT_LOCKED') {
+        setFailure(text(
+          'Too many failed attempts. Please wait 15 minutes before trying again.',
+          'অনেকবার ভুল চেষ্টা হয়েছে। অনুগ্রহ করে ১৫ মিনিট পরে আবার চেষ্টা করুন।',
+        ));
+      } else if (error instanceof ApiError && error.code === 'PIN_NOT_CONFIGURED') {
+        setFailure(text(
+          'No 6-digit PIN is set for this account yet. Sign in with your password first.',
+          'এই অ্যাকাউন্টে এখনো ৬ সংখ্যার পিন সেট করা হয়নি। পাসওয়ার্ড দিয়ে সাইন ইন করুন।',
+        ));
+      } else if (error instanceof ApiError && error.code === 'ACCOUNT_DISABLED') {
+        setFailure(text(
+          'This account has been deactivated. Contact your business owner.',
+          'এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে। ব্যবসার মালিকের সাথে যোগাযোগ করুন।',
+        ));
+      } else if (error instanceof ApiError && (error.code === 'INVALID_REFRESH_TOKEN' || error.code === 'REFRESH_TOKEN_REUSED')) {
+        setFailure(text(
+          'Your session expired. Please sign in with your password.',
+          'আপনার সেশনের মেয়াদ শেষ হয়েছে। পাসওয়ার্ড দিয়ে আবার সাইন ইন করুন।',
+        ));
+      } else {
+        setFailure(view === 'pin'
+          ? text('Unable to verify PIN. Use password sign in if needed.', 'পিন যাচাই হয়নি। প্রয়োজনে পাসওয়ার্ড দিয়ে সাইন ইন করুন।')
+          : text('Unable to verify sign in. Check your credentials or connection.', 'সাইন ইন যাচাই হয়নি। তথ্য বা সংযোগ পরীক্ষা করুন।'));
+      }
       (view === 'pin' ? pinRef : passwordRef).current?.focus();
     } finally {
       setPassword('');
@@ -240,8 +273,7 @@ function ConnectedLoginScreen({ view }: { view: View }) {
     }
   };
   const busy = pending || snapshot.status === 'authenticating';
-  return <AuthLayout language={language} onLanguageChange={changeLanguage}>
-    <style>{'.auth-preview > .auth-preview-content > .auth-preview-footer { display: none; }'}</style>
+  return <AuthLayout language={language} onLanguageChange={changeLanguage} hidePreviewFooter>
     <h1 id="auth-title" className="auth-title">{view === 'accounts' ? text('Choose account', 'অ্যাকাউন্ট বাছুন') : view === 'pin' ? text('Welcome back', 'আবার স্বাগতম') : text('Sign in', 'সাইন ইন')}</h1>
     {view === 'password' && <p className="auth-subtitle">{text('Welcome back.', 'আবার স্বাগতম।')}{helper && <span lang="bn" className="font-bn"> আবার স্বাগতম।</span>}</p>}
     {view === 'accounts' ? <>
@@ -302,14 +334,22 @@ function ConnectedLoginScreen({ view }: { view: View }) {
         <div className="auth-forgot"><Link className="auth-text-link" to="/login">{text('Password recovery is not available yet', 'পাসওয়ার্ড পুনরুদ্ধার এখনো চালু হয়নি')}</Link></div>
       </>}
       <Button type="submit" className="auth-submit w-full" disabled={busy} aria-busy={busy}>{text('Sign in', 'সাইন ইন')}</Button>
-      {snapshot.status === 'authenticated' && <p role="status" className="auth-notice">{text('Workspace access pending. Your identity is verified, but the live ERP workspace is not connected yet.', 'ওয়ার্কস্পেস চালু করা বাকি। পরিচয় যাচাই হয়েছে, কিন্তু লাইভ ERP এখনো সংযুক্ত হয়নি।')}</p>}
+      {snapshot.status === 'authenticated' && (
+        <p role="status" className="auth-notice">
+          {text('Workspace access pending for that route. Your live workspace is ready.', 'ওই রুটটি এখনো চালু হয়নি। আপনার লাইভ ওয়ার্কস্পেস প্রস্তুত আছে।')}{' '}
+          <Link className="auth-text-link" to="/app/dashboard">{text('Open live workspace', 'লাইভ ওয়ার্কস্পেস খুলুন')}</Link>
+        </p>
+      )}
       {snapshot.status === 'locked' && <p role="status" className="auth-notice">{text('Session locked. Enter your six-digit PIN or sign in with password.', 'সেশন লক হয়েছে। ছয় সংখ্যার পিন বা পাসওয়ার্ড দিন।')}</p>}
       {view === 'pin' ? <Link className="auth-pin-fallback auth-text-link" to="/login">{text('Use password sign in', 'পাসওয়ার্ড দিয়ে সাইন ইন করুন')}</Link> : <>
         <div className="auth-divider"><span>{text('or', 'অথবা')}</span></div>
         <Button type="button" variant="outline" className="auth-google w-full" onClick={() => setInfo(true)}>
           {text('Continue with Google', 'Google দিয়ে চালিয়ে যান')}
         </Button>
-        <p className="auth-create">{text('New to HisabIQ? Registration is not connected yet.', 'HisabIQ-এ নতুন? নিবন্ধন এখনো সংযুক্ত হয়নি।')}</p>
+        <p className="auth-create">
+          {text('New to HisabIQ?', 'HisabIQ-এ নতুন?')}{' '}
+          <Link className="auth-text-link" to="/signup">{text('Create account', 'অ্যাকাউন্ট খুলুন')}</Link>
+        </p>
       </>}
     </form>}
     <Dialog open={info} onOpenChange={setInfo}>

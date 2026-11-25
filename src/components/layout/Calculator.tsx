@@ -11,6 +11,7 @@ import {
   sanitizeCalculatorLines,
   summarizeCalculatorLines
 } from '../../utils/calculatorScratchpad';
+import { useSession } from '../../integration/SessionProvider.tsx';
 
 type CalcKey = { label: string; value?: string; action?: 'back' | 'clearLine' | 'next'; kind?: 'op' | 'fn' | 'next' };
 
@@ -29,16 +30,22 @@ const KEYS: CalcKey[] = [
   { label: '.', value: '.' }, { label: 'Enter', action: 'next', kind: 'next' }
 ];
 
-function loadLines(): string[] {
-  if (typeof window === 'undefined') return [''];
-  try { return sanitizeCalculatorLines(JSON.parse(window.localStorage.getItem(CALCULATOR_STORAGE_KEY) ?? 'null')); }
+function loadLines(storageKey: string | null): string[] {
+  if (typeof window === 'undefined' || !storageKey) return [''];
+  try { return sanitizeCalculatorLines(JSON.parse(window.localStorage.getItem(storageKey) ?? 'null')); }
   catch { return ['']; }
 }
 
 export function Calculator() {
   const { text } = useUiCopy();
+  const { mode, snapshot } = useSession();
+  const storageKey = mode === 'connected'
+    ? (snapshot.status === 'authenticated'
+      ? `${CALCULATOR_STORAGE_KEY}:${snapshot.tenantId}:${snapshot.userId}`
+      : null)
+    : CALCULATOR_STORAGE_KEY;
   const touch = useMediaQuery('(pointer: coarse)');
-  const [lines, setLines] = useState<string[]>(loadLines);
+  const [lines, setLines] = useState<string[]>(() => loadLines(storageKey));
   const linesRef = useRef(lines);
   const [activeIndex, setActiveIndex] = useState(lines.length - 1);
   const activeRef = useRef(activeIndex);
@@ -47,13 +54,22 @@ export function Calculator() {
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   const { results, total, errors } = summarizeCalculatorLines(lines);
 
+  useEffect(() => {
+    const next = loadLines(storageKey);
+    linesRef.current = next;
+    setLines(next);
+    activeRef.current = next.length - 1;
+    setActiveIndex(next.length - 1);
+  }, [storageKey]);
+
   const store = useCallback((next: string[]) => {
     const safe = sanitizeCalculatorLines(next);
     linesRef.current = safe;
     setLines(safe);
-    try { window.localStorage.setItem(CALCULATOR_STORAGE_KEY, JSON.stringify(safe)); }
+    if (!storageKey) return;
+    try { window.localStorage.setItem(storageKey, JSON.stringify(safe)); }
     catch { /* local-only scratchpad still works when storage is unavailable */ }
-  }, []);
+  }, [storageKey]);
 
   const activate = useCallback((idx: number) => {
     const next = Math.max(0, Math.min(idx, linesRef.current.length - 1));

@@ -3428,6 +3428,7 @@
       "kind": "provider-or-context",
       "exports": [
         "CashSessionProvider",
+        "useOptionalCashSession",
         "useCashSession"
       ],
       "reexports": []
@@ -3495,6 +3496,14 @@
       "file": "src/index.tsx",
       "kind": "authored-ui",
       "exports": [],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedAppShell.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedAppShell"
+      ],
       "reexports": []
     },
     {
@@ -5232,6 +5241,9 @@
       "src/pages/Finance.tsx"
     ],
     "Building2": [
+      "src/components/layout/TopBar.tsx",
+      "src/features/auth/AuthFlowPage.tsx",
+      "src/integration/ConnectedAppShell.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/saas/SaasShell.tsx",
       "src/settings/SettingsDirectory.tsx",
@@ -5405,6 +5417,7 @@
     ],
     "Clock": [
       "src/components/parties/PartyDetailResponsive.tsx",
+      "src/integration/ConnectedAppShell.tsx",
       "src/settings/magic/SettingsHome.tsx"
     ],
     "Clock3": [
@@ -5662,6 +5675,7 @@
       "src/pages/PurchaseEditor.tsx"
     ],
     "KeyRound": [
+      "src/components/layout/TopBar.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/SupportAccessQueue.tsx",
       "src/settings/AccountSecuritySettings.tsx"
@@ -5721,6 +5735,7 @@
     "Lock": [
       "src/components/brand/ApplicationsSection.tsx",
       "src/components/layout/CashSessionDialog.tsx",
+      "src/components/layout/TopBar.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/magic-saas/components/saas/ops/TicketThread.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
@@ -6163,6 +6178,7 @@
     ],
     "Settings": [
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedAppShell.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/customers/Businesses.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6181,6 +6197,7 @@
     ],
     "ShieldCheck": [
       "src/features/auth/AuthFlowPage.tsx",
+      "src/integration/ConnectedAppShell.tsx",
       "src/magic-saas/components/saas/CheckoutDialog.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",

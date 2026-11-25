@@ -1,0 +1,72 @@
+name: Cloudflare Worker & Connected E2E CI
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/cloudflare-worker-ci.yml'
+      - 'wrangler.jsonc'
+      - 'worker/**'
+      - 'src/integration/**'
+      - 'src/features/auth/**'
+      - 'src/components/layout/**'
+      - 'src/navigation/**'
+      - 'src/App.tsx'
+      - 'scripts/phase1b-connected-cloudflare-e2e.cjs'
+      - 'tests/phase1bConnectedAppShell.test.ts'
+      - 'tests/workerAuthContract.test.ts'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-worker-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-and-connected-e2e:
+    name: Worker workerd + Connected Wrangler E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Node 22 with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            worker/package-lock.json
+
+      - name: Install root and Worker dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm run install:worker
+
+      - name: Worker TypeScript & workerd tests
+        run: |
+          npm run typecheck:worker
+          npm run test:worker
+
+      - name: Connected contract & shell unit tests
+        run: |
+          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/phase1bConnectedAppShell.test.ts
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Connected same-origin Wrangler Dev Playwright E2E
+        run: npm run test:e2e:phase1b
+
+      - name: Worker bundle dry-run
+        run: |
+          npm run build
+          npx wrangler deploy --dry-run --outdir /tmp/hisabiq-cf-dryrun
+          rm -rf /tmp/hisabiq-cf-dryrun
