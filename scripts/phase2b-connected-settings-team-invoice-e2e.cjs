@@ -265,7 +265,7 @@ async function main() {
 
     await page.locator('#invoice-logo-file').setInputFiles(logoFilePath);
     await page.getByRole('button', { name: 'Upload logo' }).click();
-    await page.getByText(/Logo saved to this business/i).waitFor({ timeout: 15_000 });
+    await page.locator('[data-settings-live-invoice-read] dd').getByText(/^Uploaded\s*·/).waitFor({ timeout: 15_000 });
 
     // Confirm real binary logo loaded into <img> via GET /api/v1/sales/invoice-logo
     await page.waitForFunction(

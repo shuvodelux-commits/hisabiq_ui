@@ -121,6 +121,7 @@ export class SessionStore {
   private readonly controllers = new Set<AbortController>();
   private epoch = 0;
   private disposed = false;
+  private unloading = false;
   private refreshToken: string | null = null;
   private verified: SessionIdentity | null = null;
   private persistence: SessionPersistence = 'memory';
@@ -510,7 +511,7 @@ export class SessionStore {
         });
         this.scheduleIdle();
       } catch (error) {
-        if (!this.current(epoch) || this.snapshot.status !== 'authenticated' ||
+        if (this.unloading || !this.current(epoch) || this.snapshot.status !== 'authenticated' ||
             this.snapshot.accessToken !== original.accessToken) return;
         const nextEpoch = this.invalidatePending();
         const denied = error instanceof ApiError && (error.kind === 'protocol' ||
@@ -609,6 +610,13 @@ export class SessionStore {
       controller.abort();
       if (handle !== null) this.clock.clearTimeout(handle);
     }
+  }
+
+  /** Suppress unload-aborted /me failures from mutating hash routes during page refresh. */
+  suspendForUnload(): void {
+    if (this.disposed || this.unloading) return;
+    this.unloading = true;
+    this.invalidatePending();
   }
 
   dispose(): void {
