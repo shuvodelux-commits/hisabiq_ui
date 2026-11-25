@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, ShieldCheck, Settings as SettingsIcon } from 'lucide-react';
+import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import { PageBoundary } from '../components/layout/PageBoundary';
@@ -11,9 +11,10 @@ import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
 import { ConnectedSettingsWorkspace } from './ConnectedSettingsWorkspace.tsx';
+import { ConnectedProductsWorkspace } from './ConnectedProductsWorkspace.tsx';
 
 /**
- * Progressive ConnectedAppShell (D19 / Phase 1B + Phase 2B):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–3B):
  * Mounts the real HisabIQ Sidebar + TopBar once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or CashSessionStore).
@@ -97,6 +98,8 @@ function ConnectedShellFrame() {
               <ConnectedDashboardOverview />
             ) : moduleInfo.id === 'settings' ? (
               <ConnectedSettingsWorkspace embedded />
+            ) : moduleInfo.id === 'products' ? (
+              <ConnectedProductsWorkspace />
             ) : (
               <ConnectedPendingModulePanel
                 label={moduleInfo.label}
@@ -120,12 +123,23 @@ function hasAnySettingsAccess(permissions: readonly string[]): boolean {
   );
 }
 
+function hasAnyProductsAccess(permissions: readonly string[]): boolean {
+  return (
+    permissions.includes('catalog.product.view') ||
+    permissions.includes('inventory.stock.view') ||
+    permissions.includes('catalog.unit.manage') ||
+    permissions.includes('catalog.brand.manage') ||
+    permissions.includes('catalog.category.manage')
+  );
+}
+
 function ConnectedDashboardOverview() {
   const { snapshot } = useSession();
   const { text } = useUiCopy();
   const navigate = useNavigate();
   if (snapshot.status !== 'authenticated') return null;
   const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
+  const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
 
   return (
     <section
@@ -145,18 +159,31 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          {canOpenSettings && (
+          {(canOpenProducts || canOpenSettings) && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => navigate('/app/settings')}
-              >
-                <SettingsIcon className="size-4" aria-hidden="true" />
-                {text('Business settings', 'ব্যবসার সেটিংস')}
-              </Button>
+              {canOpenProducts && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/products')}
+                >
+                  <Package className="size-4" aria-hidden="true" />
+                  {text('Products & Inventory', 'পণ্য ও স্টক')}
+                </Button>
+              )}
+              {canOpenSettings && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/settings')}
+                >
+                  <SettingsIcon className="size-4" aria-hidden="true" />
+                  {text('Business settings', 'ব্যবসার সেটিংস')}
+                </Button>
+              )}
             </div>
           )}
         </div>

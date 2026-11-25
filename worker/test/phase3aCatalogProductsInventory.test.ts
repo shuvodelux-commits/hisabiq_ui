@@ -1340,7 +1340,28 @@ describe('Phase 3A (D19 / MOD-002 + MOD-003): Catalog, Multi-Unit Products, R2 I
     );
     expect(forbiddenCatImport.status).toBe(403);
 
-    // Import using existing 'Piece' unit succeeds, and openingStockValueMinor MUST BE OMITTED on fresh & replay
+    // Staff WITHOUT inventory.cost.view MUST be denied (403) when importing non-zero purchasePriceMinor
+    const forbiddenCostImport = await apiJson<{ error: { code: string } }>(
+      'POST',
+      '/api/v1/products/import',
+      staffToken,
+      {
+        items: [
+          {
+            name: 'Forbidden Cost Item',
+            sku: 'FORB-COST-1',
+            baseUnitName: 'Piece',
+            purchasePriceMinor: 5_000,
+            sellingPriceMinor: 7_000,
+            openingStockQty: 4_000,
+          },
+        ],
+      },
+      { 'Idempotency-Key': generateUlid() },
+    );
+    expect(forbiddenCostImport.status).toBe(403);
+
+    // Import using existing 'Piece' unit with purchasePriceMinor=0 succeeds, and openingStockValueMinor MUST BE OMITTED on fresh & replay
     const opId = generateUlid();
     const okPayload = {
       items: [
@@ -1348,7 +1369,7 @@ describe('Phase 3A (D19 / MOD-002 + MOD-003): Catalog, Multi-Unit Products, R2 I
           name: 'Allowed Existing Unit Item',
           sku: 'OK-IMP-1',
           baseUnitName: 'Piece',
-          purchasePriceMinor: 5_000,
+          purchasePriceMinor: 0,
           sellingPriceMinor: 7_000,
           openingStockQty: 4_000,
         },
@@ -1405,7 +1426,7 @@ describe('Phase 3A (D19 / MOD-002 + MOD-003): Catalog, Multi-Unit Products, R2 I
     );
     expect(badKeyUnitPut.status).toBe(400);
 
-    // Owner sets Box profile with purchasePriceMinor = 55_000
+    // Owner sets base purchasePriceMinor = 5_000 and Box purchasePriceMinor = 55_000
     const ownerSetUnits = await apiJson(
       'PUT',
       `/api/v1/products/${importedProdId}/unit-profiles`,
@@ -1433,6 +1454,57 @@ describe('Phase 3A (D19 / MOD-002 + MOD-003): Catalog, Multi-Unit Products, R2 I
       },
     );
     expect(staffMutateUnitCost.status).toBe(403);
+
+    // Staff WITHOUT inventory.cost.view CAN edit name & selling prices via PATCH /rich by omitting purchasePriceMinor,
+    // and Owner's stored purchase costs (5_000 / 55_000) MUST be preserved intact!
+    const staffRichEdit = await apiJson<{ data: Record<string, unknown> }>(
+      'PATCH',
+      `/api/v1/products/${importedProdId}/rich`,
+      staffToken,
+      {
+        version: 2,
+        name: 'Allowed Existing Unit Item Updated',
+        nameBn: null,
+        productType: 'STANDARD',
+        baseUnitId: pcsId,
+        sellingPriceMinor: 7_500,
+        minStockQty: 0,
+        brandId: null,
+        categoryId: null,
+        sku: 'OK-IMP-1',
+        barcode: null,
+        description: null,
+        defaultDiscountType: null,
+        defaultDiscountValue: null,
+        offerEnabled: false,
+        offerPriceMinor: null,
+        offerStartDate: null,
+        offerEndDate: null,
+        tracksExpiry: false,
+        tracksSerial: false,
+        conversionUnitId: boxId,
+        conversionFactorQty: 12_000,
+        usualSupplierId: null,
+        minOrderQty: null,
+        warrantyMonths: null,
+        supplierWarrantyMonths: null,
+        unitProfiles: [
+          { unitId: pcsId, level: 0, conversionToBaseMilli: 1_000, sellingPriceMinor: 7_500, barcode: null, isDefaultSale: true, isDefaultPurchase: false },
+          { unitId: boxId, level: 1, conversionToBaseMilli: 12_000, sellingPriceMinor: 85_000, barcode: null, isDefaultSale: false, isDefaultPurchase: true },
+        ],
+      },
+    );
+    expect(staffRichEdit.status).toBe(200);
+    expect(Object.prototype.hasOwnProperty.call(staffRichEdit.json.data, 'purchasePriceMinor')).toBe(false);
+
+    const ownerReadBack = await apiJson<{
+      data: { name: string; sellingPriceMinor: number; purchasePriceMinor: number; unitProfiles: Array<{ unitId: string; purchasePriceMinor: number }> };
+    }>('GET', `/api/v1/products/${importedProdId}/rich`, owner.accessToken);
+    expect(ownerReadBack.status).toBe(200);
+    expect(ownerReadBack.json.data.name).toBe('Allowed Existing Unit Item Updated');
+    expect(ownerReadBack.json.data.sellingPriceMinor).toBe(7_500);
+    expect(ownerReadBack.json.data.purchasePriceMinor).toBe(5_000);
+    expect(ownerReadBack.json.data.unitProfiles.find((u) => u.unitId === boxId)?.purchasePriceMinor).toBe(55_000);
   });
 
   it('12. P1-7, P1-8, P1-9, P2-1, P2-4 regressions: no zombie Piece resurrection, fail-closed PATCH keys, archived master edit, multi-lot FIFO movements, max category depth', async () => {

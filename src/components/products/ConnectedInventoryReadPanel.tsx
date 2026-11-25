@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../Button';
 import { StatusBadge, type StatusTone } from '../StatusBadge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../Table';
@@ -26,6 +26,7 @@ export interface ConnectedInventoryReadPanelProps {
   expectedScope: string | null;
   state: 'ready' | 'loading' | 'permission-denied' | 'error';
   language?: UiLanguage;
+  initialSection?: 'stock' | 'lots' | 'movements' | 'adjustments';
 }
 
 type Section = 'stock' | 'lots' | 'movements' | 'adjustments';
@@ -75,6 +76,11 @@ function quantity(value: number): string {
 }
 function money(minor: number): string {
   return taka(minor / 100, minor % 100 === 0 ? 0 : 2);
+}
+function unitCostMoney(subminor: number): string {
+  // Backend unit costs (actualUnitCost / purchaseUnitCost) are scale-4 integers (×10,000 per Taka).
+  const decimals = subminor % 10_000 === 0 ? 0 : subminor % 100 === 0 ? 2 : 4;
+  return taka(subminor / 10_000, decimals);
 }
 function productLabel(reference: ProductReference, fallback: string, language: UiLanguage): string {
   return reference.state === 'matched' ? reference.product.displayName
@@ -164,8 +170,8 @@ function LotsTable({ rows, page, language }: {
           <TableCell className="py-2 text-right font-medium">{quantity(row.source.qtyRemaining)}</TableCell>
           <TableCell className="py-2">{row.source.expiryDate ?? tr('No expiry')}</TableCell>
           <TableCell className="py-2"><StatusBadge tone={row.source.status === 'OPEN' ? 'success' : 'neutral'}>{tr(row.source.status === 'OPEN' ? 'Open' : 'Closed')}</StatusBadge></TableCell>
-          {showCost && <TableCell className="py-2 text-right">{typeof row.source.actualUnitCost === 'number' ? money(row.source.actualUnitCost)
-            : typeof row.source.purchaseUnitCost === 'number' ? money(row.source.purchaseUnitCost) : '—'}</TableCell>}
+          {showCost && <TableCell className="py-2 text-right">{typeof row.source.actualUnitCost === 'number' ? unitCostMoney(row.source.actualUnitCost)
+            : typeof row.source.purchaseUnitCost === 'number' ? unitCostMoney(row.source.purchaseUnitCost) : '—'}</TableCell>}
           {showCost && <TableCell className="py-2 text-right">{typeof row.source.valueMinor === 'number' ? money(row.source.valueMinor) : '—'}</TableCell>}
         </TableRow>)}
       </TableBody></Table>
@@ -239,9 +245,12 @@ function AdjustmentsTable({ rows, language }: { rows: InventoryAdjustmentPresent
   </>;
 }
 export function ConnectedInventoryReadPanel({
-  presentation, expectedScope, state, language = 'English + Bangla',
+  presentation, expectedScope, state, language = 'English + Bangla', initialSection,
 }: ConnectedInventoryReadPanelProps) {
-  const [tab, setTab] = useState<Section>('stock');
+  const [tab, setTab] = useState<Section>(initialSection ?? 'stock');
+  useEffect(() => {
+    if (initialSection) setTab(initialSection);
+  }, [initialSection]);
   const tr = (english: string) => translate(language, english);
   const scopeValid = typeof expectedScope === 'string' && expectedScope.trim() === expectedScope &&
     expectedScope.split('/').length === 3 && !/\s/.test(expectedScope) &&

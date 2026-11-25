@@ -1457,7 +1457,30 @@ export function updateRichProductTx(
   }
   const expectedVersion = assertPositiveVersion(rawBody.version, 'version');
   const { version: _v, ...rest } = rawBody;
-  const input = validateRichProductInput(rest);
+
+  // Callers with catalog.product.manage but WITHOUT inventory.cost.view cannot read stored purchase costs.
+  // Allow them to omit purchasePriceMinor (top-level and/or per unitProfile) to preserve server-side costs
+  // cleanly without a 403 or zero-cost oracle, while still denying explicit cost mutations.
+  const purchasePriceOmitted = !canViewCost && !Object.prototype.hasOwnProperty.call(rest, 'purchasePriceMinor');
+  const omittedUnitCostIds = new Set<string>();
+  const normalizedRest: Record<string, unknown> = { ...rest };
+  if (purchasePriceOmitted) {
+    normalizedRest.purchasePriceMinor = 0;
+  }
+  if (!canViewCost && Array.isArray(rest.unitProfiles)) {
+    normalizedRest.unitProfiles = rest.unitProfiles.map((entry) => {
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+        const rec = entry as Record<string, unknown>;
+        if (!Object.prototype.hasOwnProperty.call(rec, 'purchasePriceMinor')) {
+          if (typeof rec.unitId === 'string') omittedUnitCostIds.add(rec.unitId);
+          return { ...rec, purchasePriceMinor: 0 };
+        }
+      }
+      return entry;
+    });
+  }
+
+  const input = validateRichProductInput(normalizedRest);
   const nowIso = new Date().toISOString();
 
   return ctx.transactionSync(() => {
@@ -1495,11 +1518,20 @@ export function updateRichProductTx(
     if (existing.base_unit_id) allowedArchivedUnits.add(existing.base_unit_id);
     if (existing.conversion_unit_id) allowedArchivedUnits.add(existing.conversion_unit_id);
 
+    const effectivePurchasePriceMinor = purchasePriceOmitted ? existing.purchase_price_minor : input.purchasePriceMinor;
+    const effectiveUnitProfiles = input.unitProfiles.map((prof) => {
+      if (!canViewCost && omittedUnitCostIds.has(prof.unitId)) {
+        return { ...prof, purchasePriceMinor: existingCostByUnit.get(prof.unitId) ?? 0 };
+      }
+      return prof;
+    });
+
     if (!canViewCost) {
-      if (input.purchasePriceMinor !== existing.purchase_price_minor) {
+      if (!purchasePriceOmitted && effectivePurchasePriceMinor !== existing.purchase_price_minor) {
         throw new DomainError('FORBIDDEN', 'Missing permission inventory.cost.view to modify purchase cost', 403);
       }
-      for (const prof of input.unitProfiles) {
+      for (const prof of effectiveUnitProfiles) {
+        if (omittedUnitCostIds.has(prof.unitId)) continue;
         const storedCost = existingCostByUnit.get(prof.unitId);
         if (storedCost === undefined) {
           if (prof.purchasePriceMinor !== 0) {
@@ -1527,7 +1559,7 @@ export function updateRichProductTx(
     assertSelectableCategory(ctx.sql, input.categoryId, existing.category_id);
     assertUniqueSkuAndBarcode(ctx.sql, input.sku, input.barcode, productId);
 
-    const secondProf = input.unitProfiles.find((p) => p.unitId !== input.baseUnitId);
+    const secondProf = effectiveUnitProfiles.find((p) => p.unitId !== input.baseUnitId);
     const conversionUnitId = input.conversionUnitId ?? secondProf?.unitId ?? null;
     const conversionFactorQty = input.conversionFactorQty ?? secondProf?.conversionToBaseMilli ?? null;
 
@@ -1544,9 +1576,9 @@ export function updateRichProductTx(
       input.sku,
       input.name,
       input.nameBn,
-      input.purchasePriceMinor * 100,
+      effectivePurchasePriceMinor * 100,
       input.sellingPriceMinor,
-      input.purchasePriceMinor,
+      effectivePurchasePriceMinor,
       input.brandId,
       input.categoryId,
       input.baseUnitId,
@@ -1572,7 +1604,7 @@ export function updateRichProductTx(
       productId,
     );
 
-    writeUnitProfilesSql(ctx.sql, productId, input.unitProfiles, nowIso, allowedArchivedUnits);
+    writeUnitProfilesSql(ctx.sql, productId, effectiveUnitProfiles, nowIso, allowedArchivedUnits);
     ctx.writeAudit('product.rich_updated', productId, actorId, { name: input.name, version: expectedVersion + 1 }, nowIso);
     return getRichProductById(ctx, productId, canViewCost);
   });
@@ -1596,6 +1628,18 @@ export async function importProductsBatchTx(
       'Missing permission inventory.adjustment.create for importing opening stock',
       403,
     );
+  }
+  if (!perms.canViewCost) {
+    const hasNonZeroCost = batch.items.some(
+      (item) => item.purchasePriceMinor > 0 || item.unitProfiles.some((up) => up.purchasePriceMinor > 0),
+    );
+    if (hasNonZeroCost) {
+      throw new DomainError(
+        'FORBIDDEN',
+        'Missing permission inventory.cost.view to set purchase cost during import',
+        403,
+      );
+    }
   }
 
   const requestHash = await sha256Hex(JSON.stringify({ kind: 'products.import', batch }));

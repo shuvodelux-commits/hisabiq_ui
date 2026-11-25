@@ -3507,10 +3507,50 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedCatalogSettingsTab"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedProductFormDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedProductFormDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedProductImportDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedProductImportDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedProductsWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedProductsWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedSettingsWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
         "ConnectedSettingsWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedStockAdjustmentDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedStockAdjustmentDialog"
       ],
       "reexports": []
     },
@@ -5195,6 +5235,9 @@
       "src/pages/Expenses.tsx",
       "src/saas/SaasShell.tsx"
     ],
+    "Barcode": [
+      "src/integration/ConnectedProductsWorkspace.tsx"
+    ],
     "BarcodeIcon": [
       "src/components/products/form/OtherOptionsPanel.tsx"
     ],
@@ -5232,6 +5275,7 @@
       "src/settings/magic/settingsSections.ts"
     ],
     "Boxes": [
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Products.tsx"
     ],
     "Briefcase": [
@@ -5284,6 +5328,7 @@
       "src/components/parties/PartyPaymentDialog.tsx",
       "src/components/reports/premium/CashflowReport.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/IdentityChip.tsx",
       "src/magic-saas/components/saas/OrderDetailDialog.tsx",
       "src/magic-saas/hisabiq-library/components/AppSelect.tsx",
@@ -5654,6 +5699,7 @@
     ],
     "ImagePlus": [
       "src/components/products/PhotoUploader.tsx",
+      "src/integration/ConnectedProductFormDialog.tsx",
       "src/settings/TenantSettingsPage.tsx"
     ],
     "ImagesIcon": [
@@ -5813,6 +5859,7 @@
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/components/products/ProductSettings.tsx",
       "src/components/sales/SalesMobileLayout.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/RowActions.tsx",
       "src/pages/AuditLedger.tsx",
       "src/pages/Products.tsx",
@@ -5823,6 +5870,8 @@
       "src/components/ProductThumb.tsx",
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
+      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
       "src/settings/SettingsDirectory.tsx",
       "src/settings/TenantSettingsPage.tsx",
@@ -5889,6 +5938,8 @@
       "src/components/pos/InstallmentTermsPanel.tsx",
       "src/components/products/ProductSettings.tsx",
       "src/components/purchases/PurchaseDraftsMenu.tsx",
+      "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
       "src/magic-saas/pages/saas/SmsAdmin.tsx",
@@ -5957,6 +6008,9 @@
       "src/components/vendor/VendorClearDuePanel.tsx",
       "src/components/vendor/VendorTabs.tsx",
       "src/components/vendor/VendorV2Cart.tsx",
+      "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedProductFormDialog.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
       "src/magic-saas/components/saas/tenant/SupportTab.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
@@ -5996,6 +6050,7 @@
       "src/components/accounts/ChartOfAccountsView.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/products/ProductSettings.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Products.tsx"
     ],
@@ -6059,6 +6114,7 @@
       "src/components/finance/CashSessionDetailsDialog.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/purchases/ConnectedPurchaseDraftsPanel.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Reports.tsx",
@@ -6081,6 +6137,7 @@
       "src/components/sales/ConnectedSalesInvoicesPanel.tsx",
       "src/components/sales/ConnectedSalesReturnHistoryPanel.tsx",
       "src/components/sales/ConnectedSalesReturnSourceReview.tsx",
+      "src/integration/ConnectedProductFormDialog.tsx",
       "src/magic-saas/pages/saas/SmsAdmin.tsx",
       "src/pages/Expenses.tsx",
       "src/pages/Finance.tsx",
@@ -6140,6 +6197,8 @@
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/components/vendor/VendorDirectory.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
+      "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/GlobalSearch.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/pages/Expenses.tsx",
@@ -6231,6 +6290,7 @@
       "src/components/reports/ReportToolbar.tsx",
       "src/components/sales/SalesMobileLayout.tsx",
       "src/components/sales/SalesWideToolbar.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Dashboard.tsx",
       "src/pages/Products.tsx",
       "src/settings/EmployeeDirectory.tsx",
@@ -6274,6 +6334,7 @@
     ],
     "Tags": [
       "src/components/products/ProductSettings.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Products.tsx"
     ],
     "Timer": [
@@ -6304,6 +6365,8 @@
       "src/components/vendor/VendorGoodsEditor.tsx",
       "src/components/vendor/VendorV2Cart.tsx",
       "src/deletion/SourceDeleteAction.tsx",
+      "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedProductFormDialog.tsx",
       "src/magic-saas/pages/saas/admin/Team.tsx",
       "src/pages/AuditLedger.tsx",
       "src/pages/OnlineSales.tsx",
@@ -6336,6 +6399,8 @@
       "src/components/layout/CashSessionDialog.tsx"
     ],
     "Upload": [
+      "src/integration/ConnectedProductImportDialog.tsx",
+      "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Parties.tsx",
       "src/pages/Products.tsx",
       "src/settings/DataSettings.tsx",
@@ -6427,6 +6492,7 @@
       "src/components/reports/ReportToolbar.tsx",
       "src/components/transactions/TransactionCartEditor.tsx",
       "src/components/vendor/VendorDirectory.tsx",
+      "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/magic-saas/hisabiq-library/components/AppDateRangePicker.tsx",
