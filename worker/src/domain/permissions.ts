@@ -179,5 +179,6 @@ export const DEFAULT_GL_ACCOUNTS: readonly DefaultGlAccount[] = [
   { code: 'OWNER_DRAWINGS', name: 'Owner Drawings', kind: 'EQUITY', normalSide: 'DEBIT' },
   { code: 'SALES_REVENUE', name: 'Sales Revenue', kind: 'REVENUE', normalSide: 'CREDIT' },
   { code: 'COGS', name: 'Cost of Goods Sold', kind: 'EXPENSE', normalSide: 'DEBIT' },
+  { code: 'INVENTORY_ADJUSTMENT', name: 'Inventory Adjustment Gain/Loss', kind: 'EXPENSE', normalSide: 'DEBIT' },
   { code: 'EXPENSE:GENERAL', name: 'General Operating Expense', kind: 'EXPENSE', normalSide: 'DEBIT' },
 ];
