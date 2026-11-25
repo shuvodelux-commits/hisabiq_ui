@@ -4,6 +4,9 @@ import type { WorkerEnv } from './env.ts';
 import type { AuthContextVariables } from './http/authMiddleware.ts';
 import { buildErrorEnvelope, DomainError } from './http/envelope.ts';
 import { createAuthRoutes } from './auth/routes.ts';
+import { createSettingsRoutes } from './settings/routes.ts';
+import { createTeamRoutes } from './team/routes.ts';
+import { createInvoiceRoutes } from './invoice/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
@@ -14,12 +17,15 @@ app.get('/api/v1/health', (c) =>
     data: {
       ok: true,
       runtime: 'cloudflare-workers',
-      phase: 1,
+      phase: 2,
     },
   }),
 );
 
 app.route('/', createAuthRoutes());
+app.route('/', createSettingsRoutes());
+app.route('/', createTeamRoutes());
+app.route('/', createInvoiceRoutes());
 
 app.all('/api/*', (c) =>
   c.json(buildErrorEnvelope('NOT_FOUND', `API endpoint not found: ${c.req.path}`), 404),

@@ -2,7 +2,18 @@ import { DurableObject } from 'cloudflare:workers';
 import type { WorkerEnv } from '../env.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import { isValidIanaTimezone } from '../auth/jwt.ts';
-import { DEFAULT_GL_ACCOUNTS, SYSTEM_ROLES } from '../domain/permissions.ts';
+import { DEFAULT_GL_ACCOUNTS, ALL_PERMISSIONS, SYSTEM_ROLES } from '../domain/permissions.ts';
+import {
+  SUPPORTED_TIMEZONES,
+  buildDefaultInvoiceSettings,
+  buildPermissionCatalogue,
+  buildSettingsCatalogue,
+  exceedsRefundCap,
+  validateInvoiceSettingsPatch,
+  type InvoiceSettingsDto,
+  type PermissionDescriptor,
+  type SettingDescriptor,
+} from '../domain/settingsCatalog.ts';
 import { DomainError, type RpcResult } from '../http/envelope.ts';
 import { TENANT_MIGRATIONS } from './migrations.ts';
 
@@ -371,11 +382,15 @@ export class TenantDO extends DurableObject<WorkerEnv> {
           const roleId = found.length > 0 ? found[0].id : generateUlid();
           roleIdByCode.set(roleDef.code, roleId);
           if (found.length === 0) {
+            const unlimitedRefund = roleDef.code === 'owner' || roleDef.code === 'manager';
             sql.exec(
-              'INSERT INTO roles (id, code, name, is_system, created_at) VALUES (?, ?, ?, 1, ?)',
+              `INSERT INTO roles (id, code, name, is_system, cash_refund_per_return_minor, cash_refund_per_day_minor, created_at)
+               VALUES (?, ?, ?, 1, ?, ?, ?)`,
               roleId,
               roleDef.code,
               roleDef.name,
+              unlimitedRefund ? null : 0,
+              unlimitedRefund ? null : 0,
               nowIso,
             );
           }
@@ -393,12 +408,14 @@ export class TenantDO extends DurableObject<WorkerEnv> {
           throw new DomainError('VALIDATION_ERROR', `Unknown role code: ${ownerRoleCode}`, 400);
         }
 
+        const ownerPhone = /^01[3-9]\d{8}$/.test(ownerUsername) ? ownerUsername : null;
         sql.exec(
-          `INSERT OR IGNORE INTO tenant_users (user_id, username, display_name, role_id, status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'ACTIVE', ?, ?)`,
+          `INSERT OR IGNORE INTO tenant_users (user_id, username, display_name, email, phone, role_id, status, created_at, updated_at)
+           VALUES (?, ?, ?, NULL, ?, ?, 'ACTIVE', ?, ?)`,
           input.ownerUserId,
           ownerUsername,
           ownerDisplayName,
+          ownerPhone,
           assignedRoleId,
           nowIso,
           nowIso,
@@ -876,6 +893,1205 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         outboxEventsCount: count('outbox_events'),
         idempotencyCount: count('idempotency_keys'),
         productsById,
+      };
+    });
+  }
+
+  // ==================== Phase 2A: Settings, Team, Roles & Invoice Settings ====================
+
+  private getActorAuthority(actorId: string): {
+    roleId: string;
+    roleCode: string;
+    permissions: Set<string>;
+    cashRefundPerReturnMinor: number | null;
+    cashRefundPerDayMinor: number | null;
+  } {
+    if (!isUlid(actorId)) {
+      throw new DomainError('UNAUTHORIZED', 'Invalid actor identity', 401);
+    }
+    const sql = this.ctx.storage.sql;
+    const rows = sql
+      .exec<{
+        status: string;
+        role_id: string;
+        role_code: string;
+        cash_refund_per_return_minor: number | null;
+        cash_refund_per_day_minor: number | null;
+      }>(
+        `SELECT u.status, u.role_id, r.code AS role_code,
+                r.cash_refund_per_return_minor, r.cash_refund_per_day_minor
+         FROM tenant_users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.user_id = ?`,
+        actorId,
+      )
+      .toArray();
+    if (rows.length === 0 || rows[0].status !== 'ACTIVE') {
+      throw new DomainError('FORBIDDEN', 'Account is not active in this business', 403);
+    }
+    const actor = rows[0];
+    const permRows = sql
+      .exec<{ permission_code: string }>(
+        'SELECT permission_code FROM role_permissions WHERE role_id = ?',
+        actor.role_id,
+      )
+      .toArray();
+    return {
+      roleId: actor.role_id,
+      roleCode: actor.role_code,
+      permissions: new Set(permRows.map((p) => p.permission_code)),
+      cashRefundPerReturnMinor: actor.cash_refund_per_return_minor,
+      cashRefundPerDayMinor: actor.cash_refund_per_day_minor,
+    };
+  }
+
+  private assertActorPermission(actorId: string, permission: string): ReturnType<TenantDO['getActorAuthority']> {
+    const actor = this.getActorAuthority(actorId);
+    if (!actor.permissions.has(permission)) {
+      throw new DomainError('FORBIDDEN', `Missing required permission: ${permission}`, 403);
+    }
+    return actor;
+  }
+
+  private assertCanDelegateRole(
+    actor: ReturnType<TenantDO['getActorAuthority']>,
+    targetRole: {
+      code: string;
+      permissions: readonly string[];
+      cashRefundPerReturnMinor: number | null;
+      cashRefundPerDayMinor: number | null;
+    },
+  ): void {
+    if (targetRole.code === 'owner' && actor.roleCode !== 'owner') {
+      throw new DomainError('FORBIDDEN', 'Only an Owner can assign the Owner role', 403);
+    }
+    if (actor.roleCode === 'owner') return;
+
+    for (const perm of targetRole.permissions) {
+      if (!actor.permissions.has(perm)) {
+        throw new DomainError(
+          'FORBIDDEN',
+          `Cannot delegate permission you do not hold: ${perm}`,
+          403,
+        );
+      }
+    }
+    if (
+      exceedsRefundCap(targetRole.cashRefundPerReturnMinor, actor.cashRefundPerReturnMinor) ||
+      exceedsRefundCap(targetRole.cashRefundPerDayMinor, actor.cashRefundPerDayMinor)
+    ) {
+      throw new DomainError(
+        'FORBIDDEN',
+        'Cannot delegate cash refund caps above your own role limit',
+        403,
+      );
+    }
+  }
+
+  private assertCanManageTargetUser(
+    actor: ReturnType<TenantDO['getActorAuthority']>,
+    targetRole: {
+      code: string;
+      permissions: readonly string[];
+      cashRefundPerReturnMinor: number | null;
+      cashRefundPerDayMinor: number | null;
+    },
+  ): void {
+    if (targetRole.code === 'owner' && actor.roleCode !== 'owner') {
+      throw new DomainError('FORBIDDEN', 'Only an Owner can manage an Owner account', 403);
+    }
+    if (actor.roleCode === 'owner') return;
+
+    for (const perm of targetRole.permissions) {
+      if (!actor.permissions.has(perm)) {
+        throw new DomainError(
+          'FORBIDDEN',
+          'Cannot manage a user or role whose permissions exceed your own authority',
+          403,
+        );
+      }
+    }
+    if (
+      exceedsRefundCap(targetRole.cashRefundPerReturnMinor, actor.cashRefundPerReturnMinor) ||
+      exceedsRefundCap(targetRole.cashRefundPerDayMinor, actor.cashRefundPerDayMinor)
+    ) {
+      throw new DomainError(
+        'FORBIDDEN',
+        'Cannot manage a user or role whose cash refund cap exceeds your own authority',
+        403,
+      );
+    }
+  }
+
+  private writeAudit(
+    eventType: string,
+    sourceId: string,
+    actorId: string,
+    payload: unknown,
+    nowIso: string,
+  ): void {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO audit_events (id, event_type, source_id, actor_id, payload_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      generateUlid(),
+      eventType,
+      sourceId,
+      actorId,
+      JSON.stringify(payload),
+      nowIso,
+    );
+  }
+
+  private syncLegacyBusinessSettingsRow(
+    patch: { businessName?: string; timezone?: string; cashSessionEnabled?: boolean },
+    nowIso: string,
+  ): void {
+    const sql = this.ctx.storage.sql;
+    const rows = sql
+      .exec<{ value_json: string }>("SELECT value_json FROM business_settings WHERE key = 'business'")
+      .toArray();
+    let current: Record<string, unknown> = {
+      businessName: 'HisabIQ Business',
+      timezone: 'Asia/Dhaka',
+      currency: 'BDT',
+      cashSessionEnabled: false,
+    };
+    if (rows.length > 0) {
+      try {
+        const parsed: unknown = JSON.parse(rows[0].value_json);
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          current = { ...current, ...(parsed as Record<string, unknown>) };
+        }
+      } catch {
+        // Keep defaults on malformed legacy JSON
+      }
+    }
+    const next = {
+      ...current,
+      ...(patch.businessName !== undefined ? { businessName: patch.businessName } : {}),
+      ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+      ...(patch.cashSessionEnabled !== undefined ? { cashSessionEnabled: patch.cashSessionEnabled } : {}),
+    };
+    sql.exec(
+      `INSERT INTO business_settings (key, value_json, updated_at)
+       VALUES ('business', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      JSON.stringify(next),
+      nowIso,
+    );
+  }
+
+  private readSettingsView(): {
+    businessName: string;
+    timezone: string;
+    supportedTimezones: string[];
+    catalogue: SettingDescriptor[];
+    values: Record<string, string>;
+  } {
+    const sql = this.ctx.storage.sql;
+    const metaRows = sql
+      .exec<{ key: string; value: string }>(
+        "SELECT key, value FROM tenant_meta WHERE key IN ('business_name', 'timezone')",
+      )
+      .toArray();
+    const meta = new Map(metaRows.map((r) => [r.key, r.value]));
+    const businessName = meta.get('business_name') ?? 'HisabIQ Business';
+    const timezone = meta.get('timezone') ?? 'Asia/Dhaka';
+    const supportedTimezones: string[] = [...SUPPORTED_TIMEZONES];
+    if (!supportedTimezones.includes(timezone)) {
+      supportedTimezones.unshift(timezone);
+    }
+
+    const catalogue = buildSettingsCatalogue();
+    const values: Record<string, string> = {};
+    for (const item of catalogue) {
+      values[item.key] = item.defaultValue;
+    }
+
+    const savedRows = sql
+      .exec<{ key: string; value_json: string }>('SELECT key, value_json FROM business_settings')
+      .toArray();
+    for (const row of savedRows) {
+      if (row.key.startsWith('setting:')) {
+        const settingKey = row.key.slice('setting:'.length);
+        try {
+          const parsed: unknown = JSON.parse(row.value_json);
+          if (typeof parsed === 'string') {
+            values[settingKey] = parsed;
+          }
+        } catch {
+          // Ignore malformed legacy entry
+        }
+      }
+    }
+
+    return {
+      businessName,
+      timezone,
+      supportedTimezones,
+      catalogue,
+      values,
+    };
+  }
+
+  private readUserDto(userId: string): {
+    id: string;
+    username: string;
+    displayName: string;
+    email: string | null;
+    phone: string | null;
+    roleId: string;
+    roleName: string;
+    disabled: boolean;
+    hasPassword: boolean;
+  } | null {
+    const rows = this.ctx.storage.sql
+      .exec<{
+        user_id: string;
+        username: string;
+        display_name: string;
+        email: string | null;
+        phone: string | null;
+        role_id: string;
+        role_name: string;
+        status: string;
+      }>(
+        `SELECT u.user_id, u.username, u.display_name, u.email, u.phone, u.role_id, r.name AS role_name, u.status
+         FROM tenant_users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.user_id = ?`,
+        userId,
+      )
+      .toArray();
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    return {
+      id: r.user_id,
+      username: r.username,
+      displayName: r.display_name,
+      email: r.email ?? null,
+      phone: r.phone ?? (/^01[3-9]\d{8}$/.test(r.username) ? r.username : null),
+      roleId: r.role_id,
+      roleName: r.role_name,
+      disabled: r.status !== 'ACTIVE',
+      hasPassword: true,
+    };
+  }
+
+  private readRoleDto(roleId: string): {
+    id: string;
+    code: string;
+    name: string;
+    isSystem: boolean;
+    locked: boolean;
+    permissions: string[];
+    cashRefundPerReturnMinor: number | null;
+    cashRefundPerDayMinor: number | null;
+    userCount: number;
+  } | null {
+    const sql = this.ctx.storage.sql;
+    const rows = sql
+      .exec<{
+        id: string;
+        code: string;
+        name: string;
+        is_system: number;
+        cash_refund_per_return_minor: number | null;
+        cash_refund_per_day_minor: number | null;
+      }>(
+        'SELECT id, code, name, is_system, cash_refund_per_return_minor, cash_refund_per_day_minor FROM roles WHERE id = ?',
+        roleId,
+      )
+      .toArray();
+    if (rows.length === 0) return null;
+    const r = rows[0];
+    const permissions = sql
+      .exec<{ permission_code: string }>(
+        'SELECT permission_code FROM role_permissions WHERE role_id = ? ORDER BY permission_code',
+        roleId,
+      )
+      .toArray()
+      .map((p) => p.permission_code);
+    const userCount = sql
+      .exec<{ c: number }>('SELECT COUNT(*) AS c FROM tenant_users WHERE role_id = ?', roleId)
+      .one().c;
+    const isSystem = r.is_system === 1;
+    const unlimitedDefault = r.code === 'owner' || r.code === 'manager';
+    return {
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      isSystem,
+      locked: r.code === 'owner',
+      permissions,
+      cashRefundPerReturnMinor:
+        r.cash_refund_per_return_minor === undefined
+          ? (unlimitedDefault ? null : 0)
+          : r.cash_refund_per_return_minor,
+      cashRefundPerDayMinor:
+        r.cash_refund_per_day_minor === undefined
+          ? (unlimitedDefault ? null : 0)
+          : r.cash_refund_per_day_minor,
+      userCount,
+    };
+  }
+
+  private countActiveOwners(): number {
+    return this.ctx.storage.sql
+      .exec<{ c: number }>(
+        `SELECT COUNT(*) AS c
+         FROM tenant_users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.status = 'ACTIVE' AND r.code = 'owner'`,
+      )
+      .one().c;
+  }
+
+  private readInvoiceSettingsView(): InvoiceSettingsDto {
+    const sql = this.ctx.storage.sql;
+    const nameRows = sql
+      .exec<{ value: string }>("SELECT value FROM tenant_meta WHERE key = 'business_name'")
+      .toArray();
+    const businessName = nameRows.length > 0 ? nameRows[0].value : null;
+    const defaults = buildDefaultInvoiceSettings(businessName);
+
+    const rows = sql
+      .exec<{ settings_json: string; logo_r2_key: string | null }>(
+        'SELECT settings_json, logo_r2_key FROM invoice_settings WHERE id = 1',
+      )
+      .toArray();
+    if (rows.length === 0) return defaults;
+
+    let saved: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(rows[0].settings_json);
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        saved = parsed as Record<string, unknown>;
+      }
+    } catch {
+      saved = {};
+    }
+
+    return {
+      ...defaults,
+      ...(saved as Partial<InvoiceSettingsDto>),
+      hasLogo: Boolean(rows[0].logo_r2_key),
+    };
+  }
+
+  async getSettings(tenantId: string, actorId: string): Promise<RpcResult<ReturnType<TenantDO['readSettingsView']>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'settings.setting.view');
+      return this.readSettingsView();
+    });
+  }
+
+  async updateBusinessProfile(
+    tenantId: string,
+    actorId: string,
+    businessNameRaw: string,
+    timezoneRaw: string,
+  ): Promise<RpcResult<ReturnType<TenantDO['readSettingsView']>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'settings.setting.edit');
+
+      const businessName = typeof businessNameRaw === 'string' ? businessNameRaw.trim() : '';
+      const timezone = typeof timezoneRaw === 'string' ? timezoneRaw.trim() : '';
+      if (businessName.length < 2 || businessName.length > 120) {
+        throw new DomainError('VALIDATION_ERROR', 'businessName must be 2..120 characters', 400, {
+          field: 'businessName',
+        });
+      }
+      if (!isValidIanaTimezone(timezone)) {
+        throw new DomainError('VALIDATION_ERROR', 'Invalid IANA timezone', 400, { field: 'timezone' });
+      }
+
+      const nowIso = new Date().toISOString();
+      this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql;
+        sql.exec("INSERT OR REPLACE INTO tenant_meta (key, value) VALUES ('business_name', ?)", businessName);
+        sql.exec("INSERT OR REPLACE INTO tenant_meta (key, value) VALUES ('timezone', ?)", timezone);
+        this.syncLegacyBusinessSettingsRow({ businessName, timezone }, nowIso);
+        this.writeAudit('SETTINGS_BUSINESS_UPDATED', tenantId, actorId, { businessName, timezone }, nowIso);
+      });
+      return this.readSettingsView();
+    });
+  }
+
+  async setSettingValue(
+    tenantId: string,
+    actorId: string,
+    keyRaw: string,
+    valueRaw: string,
+    stepUpVerified = false,
+  ): Promise<RpcResult<ReturnType<TenantDO['readSettingsView']>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const catalogue = buildSettingsCatalogue();
+      const descriptor = catalogue.find((item) => item.key === keyRaw);
+      if (!descriptor) {
+        throw new DomainError('VALIDATION_ERROR', `Unknown setting key: ${String(keyRaw)}`, 400, { field: 'key' });
+      }
+      for (const perm of descriptor.requires) {
+        this.assertActorPermission(actorId, perm);
+      }
+      if (descriptor.stepUp && !stepUpVerified) {
+        throw new DomainError('STEP_UP_REQUIRED', 'Password confirmation is required for this setting', 400);
+      }
+      if (typeof valueRaw !== 'string' || !descriptor.options.includes(valueRaw)) {
+        throw new DomainError('VALIDATION_ERROR', `Invalid value for ${descriptor.key}`, 400, { field: 'value' });
+      }
+
+      const nowIso = new Date().toISOString();
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec(
+          `INSERT INTO business_settings (key, value_json, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+          `setting:${descriptor.key}`,
+          JSON.stringify(valueRaw),
+          nowIso,
+        );
+        if (descriptor.key === 'cash_session_enabled') {
+          this.syncLegacyBusinessSettingsRow({ cashSessionEnabled: valueRaw === 'on' }, nowIso);
+        }
+        this.writeAudit(
+          'SETTINGS_VALUE_UPDATED',
+          descriptor.key,
+          actorId,
+          { key: descriptor.key, value: valueRaw },
+          nowIso,
+        );
+      });
+      return this.readSettingsView();
+    });
+  }
+
+  async listUsers(tenantId: string, actorId: string): Promise<
+    RpcResult<{
+      users: NonNullable<ReturnType<TenantDO['readUserDto']>>[];
+      roles: Array<{ id: string; code: string; name: string }>;
+    }>
+  > {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'user.account.view');
+      const sql = this.ctx.storage.sql;
+      const userIds = sql
+        .exec<{ user_id: string }>('SELECT user_id FROM tenant_users ORDER BY created_at ASC, user_id ASC')
+        .toArray()
+        .map((r) => r.user_id);
+      const users = userIds
+        .map((id) => this.readUserDto(id))
+        .filter((u): u is NonNullable<typeof u> => u !== null);
+      const roles = sql
+        .exec<{ id: string; code: string; name: string }>(
+          'SELECT id, code, name FROM roles ORDER BY is_system DESC, created_at ASC, name ASC',
+        )
+        .toArray();
+      return { users, roles };
+    });
+  }
+
+  async validateAddTenantUser(
+    tenantId: string,
+    actorId: string,
+    roleId: string,
+  ): Promise<RpcResult<{ roleCode: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'user.account.create');
+      if (!isUlid(roleId)) {
+        throw new DomainError('VALIDATION_ERROR', 'roleId must be a valid ULID', 400, { field: 'roleId' });
+      }
+      const targetRole = this.readRoleDto(roleId);
+      if (!targetRole) {
+        throw new DomainError('ROLE_NOT_FOUND', 'Selected role does not exist', 404, { field: 'roleId' });
+      }
+      this.assertCanDelegateRole(actor, targetRole);
+      return { roleCode: targetRole.code };
+    });
+  }
+
+  async addTenantUser(
+    tenantId: string,
+    actorId: string,
+    input: {
+      userId: string;
+      username: string;
+      displayName: string;
+      email: string | null;
+      phone: string | null;
+      roleId: string;
+    },
+  ): Promise<RpcResult<{ user: NonNullable<ReturnType<TenantDO['readUserDto']>>; roleCode: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+
+      if (!isUlid(input.userId) || !isUlid(input.roleId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId and roleId must be valid ULIDs', 400);
+      }
+      const displayName = input.displayName.trim();
+      const username = input.username.trim();
+      if (displayName.length < 1 || displayName.length > 120) {
+        throw new DomainError('VALIDATION_ERROR', 'displayName must be 1..120 characters', 400, {
+          field: 'displayName',
+        });
+      }
+
+      const sql = this.ctx.storage.sql;
+      const nowIso = new Date().toISOString();
+      let roleCode = '';
+
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.assertActorPermission(actorId, 'user.account.create');
+        const targetRole = this.readRoleDto(input.roleId);
+        if (!targetRole) {
+          throw new DomainError('ROLE_NOT_FOUND', 'Selected role does not exist', 404, { field: 'roleId' });
+        }
+        this.assertCanDelegateRole(actor, targetRole);
+        roleCode = targetRole.code;
+
+        const exists = sql
+          .exec<{ ok: number }>('SELECT 1 AS ok FROM tenant_users WHERE user_id = ?', input.userId)
+          .toArray();
+        if (exists.length > 0) {
+          throw new DomainError('USER_ALREADY_MEMBER', 'User already belongs to this business', 409);
+        }
+        sql.exec(
+          `INSERT INTO tenant_users (user_id, username, display_name, email, phone, role_id, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`,
+          input.userId,
+          username,
+          displayName,
+          input.email,
+          input.phone,
+          input.roleId,
+          nowIso,
+          nowIso,
+        );
+        this.writeAudit(
+          'TEAM_USER_CREATED',
+          input.userId,
+          actorId,
+          { username, displayName, roleId: input.roleId, roleCode },
+          nowIso,
+        );
+      });
+
+      const user = this.readUserDto(input.userId);
+      if (!user) throw new DomainError('INTERNAL_ERROR', 'Failed to read created user', 500);
+      return { user, roleCode };
+    });
+  }
+
+  async checkUserUpdateTarget(
+    tenantId: string,
+    actorId: string,
+    targetUserId: string,
+    requestedRoleId: string,
+  ): Promise<RpcResult<{ roleChanged: boolean; currentRoleId: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'user.account.edit');
+      if (!isUlid(targetUserId) || !isUlid(requestedRoleId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId and roleId must be valid ULIDs', 400);
+      }
+      const rows = this.ctx.storage.sql
+        .exec<{ role_id: string; status: string }>(
+          'SELECT role_id, status FROM tenant_users WHERE user_id = ?',
+          targetUserId,
+        )
+        .toArray();
+      if (rows.length === 0) {
+        throw new DomainError('USER_NOT_FOUND', 'Team member not found in this business', 404);
+      }
+      const currentRole = this.readRoleDto(rows[0].role_id);
+      if (!currentRole) {
+        throw new DomainError('ROLE_NOT_FOUND', 'Target user role not found', 404);
+      }
+      this.assertCanManageTargetUser(actor, currentRole);
+
+      const requestedRole = this.readRoleDto(requestedRoleId);
+      if (!requestedRole) {
+        throw new DomainError('ROLE_NOT_FOUND', 'Selected role does not exist', 404, { field: 'roleId' });
+      }
+      const roleChanged = rows[0].role_id !== requestedRoleId;
+      if (roleChanged) {
+        if (!actor.permissions.has('user.role.manage')) {
+          throw new DomainError('FORBIDDEN', 'Missing required permission: user.role.manage', 403);
+        }
+        this.assertCanDelegateRole(actor, requestedRole);
+        if (currentRole.code === 'owner' && requestedRole.code !== 'owner' && rows[0].status === 'ACTIVE') {
+          if (this.countActiveOwners() <= 1) {
+            throw new DomainError('LAST_OWNER_PROTECTED', 'Business must keep at least one active Owner', 409);
+          }
+        }
+      }
+      return { roleChanged, currentRoleId: rows[0].role_id };
+    });
+  }
+
+  async updateTenantUser(
+    tenantId: string,
+    actorId: string,
+    targetUserId: string,
+    input: { displayName: string; roleId: string; stepUpVerified: boolean },
+  ): Promise<
+    RpcResult<{
+      user: NonNullable<ReturnType<TenantDO['readUserDto']>>;
+      roleChanged: boolean;
+      newRoleCode: string;
+    }>
+  > {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+
+      if (!isUlid(targetUserId) || !isUlid(input.roleId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId and roleId must be valid ULIDs', 400);
+      }
+      const displayName = input.displayName.trim();
+      if (displayName.length < 1 || displayName.length > 120) {
+        throw new DomainError('VALIDATION_ERROR', 'displayName must be 1..120 characters', 400, {
+          field: 'displayName',
+        });
+      }
+
+      const sql = this.ctx.storage.sql;
+      const nowIso = new Date().toISOString();
+      let roleChanged = false;
+      let newRoleCode = '';
+
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.assertActorPermission(actorId, 'user.account.edit');
+        const targetRows = sql
+          .exec<{ role_id: string; status: string }>(
+            'SELECT role_id, status FROM tenant_users WHERE user_id = ?',
+            targetUserId,
+          )
+          .toArray();
+        if (targetRows.length === 0) {
+          throw new DomainError('USER_NOT_FOUND', 'Team member not found in this business', 404);
+        }
+        const target = targetRows[0];
+        const currentRole = this.readRoleDto(target.role_id);
+        if (!currentRole) {
+          throw new DomainError('ROLE_NOT_FOUND', 'Target user role not found', 404);
+        }
+        this.assertCanManageTargetUser(actor, currentRole);
+
+        const requestedRole = this.readRoleDto(input.roleId);
+        if (!requestedRole) {
+          throw new DomainError('ROLE_NOT_FOUND', 'Selected role does not exist', 404, { field: 'roleId' });
+        }
+        newRoleCode = requestedRole.code;
+        roleChanged = target.role_id !== input.roleId;
+
+        if (roleChanged) {
+          if (!actor.permissions.has('user.role.manage')) {
+            throw new DomainError('FORBIDDEN', 'Missing required permission: user.role.manage', 403);
+          }
+          if (!input.stepUpVerified) {
+            throw new DomainError('STEP_UP_REQUIRED', 'Password confirmation is required to change roles', 400);
+          }
+          this.assertCanDelegateRole(actor, requestedRole);
+          if (currentRole.code === 'owner' && requestedRole.code !== 'owner' && target.status === 'ACTIVE') {
+            if (this.countActiveOwners() <= 1) {
+              throw new DomainError('LAST_OWNER_PROTECTED', 'Business must keep at least one active Owner', 409);
+            }
+          }
+        }
+
+        sql.exec(
+          'UPDATE tenant_users SET display_name = ?, role_id = ?, updated_at = ? WHERE user_id = ?',
+          displayName,
+          input.roleId,
+          nowIso,
+          targetUserId,
+        );
+        this.writeAudit(
+          roleChanged ? 'TEAM_USER_ROLE_UPDATED' : 'TEAM_USER_RENAMED',
+          targetUserId,
+          actorId,
+          { displayName, roleId: input.roleId, newRoleCode, roleChanged },
+          nowIso,
+        );
+      });
+
+      const user = this.readUserDto(targetUserId);
+      if (!user) throw new DomainError('INTERNAL_ERROR', 'Failed to load updated team member', 500);
+      return { user, roleChanged, newRoleCode };
+    });
+  }
+
+  async checkUserDisableTarget(
+    tenantId: string,
+    actorId: string,
+    targetUserId: string,
+    disabled: boolean,
+  ): Promise<RpcResult<{ ok: true; currentStatus: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const actor = this.assertActorPermission(actorId, 'user.account.disable');
+      if (!isUlid(targetUserId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId must be a valid ULID', 400);
+      }
+      if (targetUserId === actorId && disabled) {
+        throw new DomainError('CANNOT_DISABLE_SELF', 'You cannot disable your own active account', 400);
+      }
+      const rows = this.ctx.storage.sql
+        .exec<{ status: string; role_id: string }>(
+          'SELECT status, role_id FROM tenant_users WHERE user_id = ?',
+          targetUserId,
+        )
+        .toArray();
+      if (rows.length === 0) {
+        throw new DomainError('USER_NOT_FOUND', 'Team member not found in this business', 404);
+      }
+      const targetRole = this.readRoleDto(rows[0].role_id);
+      if (!targetRole) {
+        throw new DomainError('ROLE_NOT_FOUND', 'Target user role not found', 404);
+      }
+      this.assertCanManageTargetUser(actor, targetRole);
+      if (disabled && targetRole.code === 'owner' && rows[0].status === 'ACTIVE') {
+        if (this.countActiveOwners() <= 1) {
+          throw new DomainError('LAST_OWNER_PROTECTED', 'Business must keep at least one active Owner', 409);
+        }
+      }
+      return { ok: true as const, currentStatus: rows[0].status };
+    });
+  }
+
+  async setTenantUserDisabled(
+    tenantId: string,
+    actorId: string,
+    targetUserId: string,
+    disabled: boolean,
+    stepUpVerified: boolean,
+  ): Promise<RpcResult<NonNullable<ReturnType<TenantDO['readUserDto']>>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+
+      if (!isUlid(targetUserId)) {
+        throw new DomainError('VALIDATION_ERROR', 'userId must be a valid ULID', 400);
+      }
+      if (!stepUpVerified) {
+        throw new DomainError('STEP_UP_REQUIRED', 'Password confirmation is required for this action', 400);
+      }
+      if (targetUserId === actorId && disabled) {
+        throw new DomainError('CANNOT_DISABLE_SELF', 'You cannot disable your own active account', 400);
+      }
+
+      const sql = this.ctx.storage.sql;
+      const nextStatus = disabled ? 'DISABLED' : 'ACTIVE';
+      const nowIso = new Date().toISOString();
+
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.assertActorPermission(actorId, 'user.account.disable');
+        const rows = sql
+          .exec<{ status: string; role_id: string }>(
+            'SELECT status, role_id FROM tenant_users WHERE user_id = ?',
+            targetUserId,
+          )
+          .toArray();
+        if (rows.length === 0) {
+          throw new DomainError('USER_NOT_FOUND', 'Team member not found in this business', 404);
+        }
+        const targetRole = this.readRoleDto(rows[0].role_id);
+        if (!targetRole) {
+          throw new DomainError('ROLE_NOT_FOUND', 'Target user role not found', 404);
+        }
+        this.assertCanManageTargetUser(actor, targetRole);
+
+        if (disabled && targetRole.code === 'owner' && rows[0].status === 'ACTIVE') {
+          if (this.countActiveOwners() <= 1) {
+            throw new DomainError('LAST_OWNER_PROTECTED', 'Business must keep at least one active Owner', 409);
+          }
+        }
+
+        sql.exec(
+          'UPDATE tenant_users SET status = ?, updated_at = ? WHERE user_id = ?',
+          nextStatus,
+          nowIso,
+          targetUserId,
+        );
+        this.writeAudit(
+          disabled ? 'TEAM_USER_DISABLED' : 'TEAM_USER_ENABLED',
+          targetUserId,
+          actorId,
+          { disabled, status: nextStatus },
+          nowIso,
+        );
+      });
+
+      const user = this.readUserDto(targetUserId);
+      if (!user) throw new DomainError('INTERNAL_ERROR', 'Failed to load updated team member', 500);
+      return user;
+    });
+  }
+
+  async listRoles(tenantId: string, actorId: string): Promise<
+    RpcResult<{
+      roles: NonNullable<ReturnType<TenantDO['readRoleDto']>>[];
+      catalogue: PermissionDescriptor[];
+    }>
+  > {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'user.role.view');
+      const ids = this.ctx.storage.sql
+        .exec<{ id: string }>('SELECT id FROM roles ORDER BY is_system DESC, created_at ASC, name ASC')
+        .toArray()
+        .map((r) => r.id);
+      const roles = ids
+        .map((id) => this.readRoleDto(id))
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+      return {
+        roles,
+        catalogue: buildPermissionCatalogue(),
+      };
+    });
+  }
+
+  async createRole(
+    tenantId: string,
+    actorId: string,
+    input: {
+      name: string;
+      permissions: string[];
+      cashRefundPerReturnMinor?: number | null;
+      cashRefundPerDayMinor?: number | null;
+    },
+  ): Promise<RpcResult<NonNullable<ReturnType<TenantDO['readRoleDto']>>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      if (name.length < 2 || name.length > 60) {
+        throw new DomainError('VALIDATION_ERROR', 'Role name must be 2..60 characters', 400, { field: 'name' });
+      }
+      const validSet = new Set<string>(ALL_PERMISSIONS);
+      if (!Array.isArray(input.permissions) || input.permissions.length === 0) {
+        throw new DomainError('VALIDATION_ERROR', 'Select at least one permission', 400, { field: 'permissions' });
+      }
+      const uniquePerms = Array.from(new Set(input.permissions));
+      for (const perm of uniquePerms) {
+        if (typeof perm !== 'string' || !validSet.has(perm)) {
+          throw new DomainError('VALIDATION_ERROR', `Unknown permission code: ${String(perm)}`, 400, {
+            field: 'permissions',
+          });
+        }
+      }
+      const perReturn = input.cashRefundPerReturnMinor === undefined ? 0 : input.cashRefundPerReturnMinor;
+      const perDay = input.cashRefundPerDayMinor === undefined ? 0 : input.cashRefundPerDayMinor;
+      if (perReturn !== null && (!Number.isSafeInteger(perReturn) || perReturn < 0)) {
+        throw new DomainError('VALIDATION_ERROR', 'cashRefundPerReturnMinor must be null or >= 0 integer', 400, {
+          field: 'cashRefundPerReturnMinor',
+        });
+      }
+      if (perDay !== null && (!Number.isSafeInteger(perDay) || perDay < 0)) {
+        throw new DomainError('VALIDATION_ERROR', 'cashRefundPerDayMinor must be null or >= 0 integer', 400, {
+          field: 'cashRefundPerDayMinor',
+        });
+      }
+
+      const roleId = generateUlid();
+      const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'custom';
+      const code = `custom_${baseSlug}_${roleId.slice(-6).toLowerCase()}`;
+      const nowIso = new Date().toISOString();
+
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.assertActorPermission(actorId, 'user.role.manage');
+        this.assertCanDelegateRole(actor, {
+          code,
+          permissions: uniquePerms,
+          cashRefundPerReturnMinor: perReturn,
+          cashRefundPerDayMinor: perDay,
+        });
+
+        const sql = this.ctx.storage.sql;
+        const duplicate = sql
+          .exec<{ ok: number }>(
+            'SELECT 1 AS ok FROM roles WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1',
+            name,
+          )
+          .toArray();
+        if (duplicate.length > 0) {
+          throw new DomainError('ROLE_NAME_TAKEN', 'A role with this name already exists', 409, { field: 'name' });
+        }
+
+        sql.exec(
+          `INSERT INTO roles (id, code, name, is_system, cash_refund_per_return_minor, cash_refund_per_day_minor, created_at)
+           VALUES (?, ?, ?, 0, ?, ?, ?)`,
+          roleId,
+          code,
+          name,
+          perReturn,
+          perDay,
+          nowIso,
+        );
+        for (const perm of uniquePerms) {
+          sql.exec('INSERT INTO role_permissions (role_id, permission_code) VALUES (?, ?)', roleId, perm);
+        }
+        this.writeAudit(
+          'TEAM_ROLE_CREATED',
+          roleId,
+          actorId,
+          { code, name, permissionsCount: uniquePerms.length },
+          nowIso,
+        );
+      });
+
+      const role = this.readRoleDto(roleId);
+      if (!role) throw new DomainError('INTERNAL_ERROR', 'Failed to read created role', 500);
+      return role;
+    });
+  }
+
+  async updateRole(
+    tenantId: string,
+    actorId: string,
+    roleId: string,
+    input: {
+      name?: string;
+      permissions?: string[];
+      cashRefundPerReturnMinor?: number | null;
+      cashRefundPerDayMinor?: number | null;
+    },
+  ): Promise<RpcResult<NonNullable<ReturnType<TenantDO['readRoleDto']>>>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+
+      if (!isUlid(roleId)) {
+        throw new DomainError('VALIDATION_ERROR', 'roleId must be a valid ULID', 400);
+      }
+      if (
+        input.name === undefined &&
+        input.permissions === undefined &&
+        input.cashRefundPerReturnMinor === undefined &&
+        input.cashRefundPerDayMinor === undefined
+      ) {
+        throw new DomainError('VALIDATION_ERROR', 'At least one field must be provided to update a role', 400);
+      }
+
+      const nowIso = new Date().toISOString();
+      this.ctx.storage.transactionSync(() => {
+        const actor = this.assertActorPermission(actorId, 'user.role.manage');
+        const existing = this.readRoleDto(roleId);
+        if (!existing) {
+          throw new DomainError('ROLE_NOT_FOUND', 'Role not found', 404);
+        }
+        if (existing.locked) {
+          throw new DomainError('ROLE_LOCKED', 'The Owner role is locked and cannot be modified', 403);
+        }
+        if (actor.roleCode !== 'owner' && roleId === actor.roleId) {
+          throw new DomainError('FORBIDDEN', 'You cannot modify your own role', 403);
+        }
+        this.assertCanManageTargetUser(actor, existing);
+
+        const nextName = input.name !== undefined ? input.name.trim() : existing.name;
+        if (nextName.length < 2 || nextName.length > 60) {
+          throw new DomainError('VALIDATION_ERROR', 'Role name must be 2..60 characters', 400, { field: 'name' });
+        }
+
+        let nextPerms = existing.permissions;
+        if (input.permissions !== undefined) {
+          const validSet = new Set<string>(ALL_PERMISSIONS);
+          if (!Array.isArray(input.permissions) || input.permissions.length === 0) {
+            throw new DomainError('VALIDATION_ERROR', 'Select at least one permission', 400, { field: 'permissions' });
+          }
+          nextPerms = Array.from(new Set(input.permissions));
+          for (const perm of nextPerms) {
+            if (typeof perm !== 'string' || !validSet.has(perm)) {
+              throw new DomainError('VALIDATION_ERROR', `Unknown permission code: ${String(perm)}`, 400, {
+                field: 'permissions',
+              });
+            }
+          }
+        }
+
+        const nextPerReturn =
+          input.cashRefundPerReturnMinor !== undefined
+            ? input.cashRefundPerReturnMinor
+            : existing.cashRefundPerReturnMinor;
+        const nextPerDay =
+          input.cashRefundPerDayMinor !== undefined ? input.cashRefundPerDayMinor : existing.cashRefundPerDayMinor;
+
+        if (nextPerReturn !== null && (!Number.isSafeInteger(nextPerReturn) || nextPerReturn < 0)) {
+          throw new DomainError('VALIDATION_ERROR', 'cashRefundPerReturnMinor must be null or >= 0 integer', 400, {
+            field: 'cashRefundPerReturnMinor',
+          });
+        }
+        if (nextPerDay !== null && (!Number.isSafeInteger(nextPerDay) || nextPerDay < 0)) {
+          throw new DomainError('VALIDATION_ERROR', 'cashRefundPerDayMinor must be null or >= 0 integer', 400, {
+            field: 'cashRefundPerDayMinor',
+          });
+        }
+
+        this.assertCanDelegateRole(actor, {
+          code: existing.code,
+          permissions: nextPerms,
+          cashRefundPerReturnMinor: nextPerReturn,
+          cashRefundPerDayMinor: nextPerDay,
+        });
+
+        const sql = this.ctx.storage.sql;
+        const duplicate = sql
+          .exec<{ ok: number }>(
+            'SELECT 1 AS ok FROM roles WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1',
+            nextName,
+            roleId,
+          )
+          .toArray();
+        if (duplicate.length > 0) {
+          throw new DomainError('ROLE_NAME_TAKEN', 'A role with this name already exists', 409, { field: 'name' });
+        }
+
+        sql.exec(
+          `UPDATE roles
+           SET name = ?, cash_refund_per_return_minor = ?, cash_refund_per_day_minor = ?
+           WHERE id = ?`,
+          nextName,
+          nextPerReturn,
+          nextPerDay,
+          roleId,
+        );
+        if (input.permissions !== undefined) {
+          sql.exec('DELETE FROM role_permissions WHERE role_id = ?', roleId);
+          for (const perm of nextPerms) {
+            sql.exec('INSERT INTO role_permissions (role_id, permission_code) VALUES (?, ?)', roleId, perm);
+          }
+        }
+        this.writeAudit(
+          'TEAM_ROLE_UPDATED',
+          roleId,
+          actorId,
+          { name: nextName, permissionsCount: nextPerms.length },
+          nowIso,
+        );
+      });
+
+      const updated = this.readRoleDto(roleId);
+      if (!updated) throw new DomainError('INTERNAL_ERROR', 'Failed to read updated role', 500);
+      return updated;
+    });
+  }
+
+  async getInvoiceSettings(tenantId: string, actorId: string): Promise<RpcResult<InvoiceSettingsDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'sale.invoice.view');
+      return this.readInvoiceSettingsView();
+    });
+  }
+
+  async updateInvoiceSettings(
+    tenantId: string,
+    actorId: string,
+    rawPatch: Record<string, unknown>,
+  ): Promise<RpcResult<InvoiceSettingsDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'settings.setting.edit');
+
+      const patch = validateInvoiceSettingsPatch(rawPatch);
+      const current = this.readInvoiceSettingsView();
+      const { hasLogo: _ignored, ...baseWithoutLogo } = current;
+      const merged = { ...baseWithoutLogo, ...patch };
+      const nowIso = new Date().toISOString();
+
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec(
+          `INSERT INTO invoice_settings (id, settings_json, updated_at)
+           VALUES (1, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
+          JSON.stringify(merged),
+          nowIso,
+        );
+        this.writeAudit('INVOICE_SETTINGS_UPDATED', tenantId, actorId, { keys: Object.keys(patch) }, nowIso);
+      });
+
+      return this.readInvoiceSettingsView();
+    });
+  }
+
+  async assertInvoiceLogoWritePermission(tenantId: string, actorId: string): Promise<RpcResult<{ ok: true }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'settings.setting.edit');
+      return { ok: true as const };
+    });
+  }
+
+  async setInvoiceLogoMeta(
+    tenantId: string,
+    actorId: string,
+    meta: { r2Key: string; mime: string; size: number } | null,
+  ): Promise<RpcResult<{ settings: InvoiceSettingsDto; previousR2Key: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'settings.setting.edit');
+
+      const current = this.readInvoiceSettingsView();
+      const { hasLogo: _ignored, ...baseWithoutLogo } = current;
+      const nowIso = new Date().toISOString();
+      let previousR2Key: string | null = null;
+
+      this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql;
+        const prevRows = sql
+          .exec<{ logo_r2_key: string | null }>('SELECT logo_r2_key FROM invoice_settings WHERE id = 1')
+          .toArray();
+        previousR2Key = prevRows.length > 0 ? prevRows[0].logo_r2_key : null;
+
+        sql.exec(
+          `INSERT INTO invoice_settings (id, settings_json, logo_r2_key, logo_mime, logo_size, updated_at)
+           VALUES (1, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             logo_r2_key = excluded.logo_r2_key,
+             logo_mime = excluded.logo_mime,
+             logo_size = excluded.logo_size,
+             updated_at = excluded.updated_at`,
+          JSON.stringify(baseWithoutLogo),
+          meta ? meta.r2Key : null,
+          meta ? meta.mime : null,
+          meta ? meta.size : null,
+          nowIso,
+        );
+        this.writeAudit(
+          meta ? 'INVOICE_LOGO_UPLOADED' : 'INVOICE_LOGO_DELETED',
+          tenantId,
+          actorId,
+          meta ? { mime: meta.mime, size: meta.size } : { deleted: true },
+          nowIso,
+        );
+      });
+
+      return { settings: this.readInvoiceSettingsView(), previousR2Key };
+    });
+  }
+
+  async getInvoiceLogoMeta(
+    tenantId: string,
+    actorId: string,
+  ): Promise<RpcResult<{ r2Key: string; mime: string; size: number } | null>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'sale.invoice.view');
+      const rows = this.ctx.storage.sql
+        .exec<{ logo_r2_key: string | null; logo_mime: string | null; logo_size: number | null }>(
+          'SELECT logo_r2_key, logo_mime, logo_size FROM invoice_settings WHERE id = 1',
+        )
+        .toArray();
+      if (rows.length === 0 || !rows[0].logo_r2_key || !rows[0].logo_mime || !rows[0].logo_size) {
+        return null;
+      }
+      return {
+        r2Key: rows[0].logo_r2_key,
+        mime: rows[0].logo_mime,
+        size: rows[0].logo_size,
       };
     });
   }
