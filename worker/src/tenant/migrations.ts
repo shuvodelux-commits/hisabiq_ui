@@ -154,4 +154,27 @@ export const TENANT_MIGRATIONS: readonly TenantMigration[] = [
       )`,
     ],
   },
+  {
+    version: 3,
+    name: '0003_settings_roles_invoice',
+    statements: [
+      `ALTER TABLE roles ADD COLUMN cash_refund_per_return_minor INTEGER`,
+      `ALTER TABLE roles ADD COLUMN cash_refund_per_day_minor INTEGER`,
+      `UPDATE roles
+       SET cash_refund_per_return_minor = 0,
+           cash_refund_per_day_minor = 0
+       WHERE code NOT IN ('owner', 'manager')
+         AND cash_refund_per_return_minor IS NULL`,
+      `ALTER TABLE tenant_users ADD COLUMN email TEXT`,
+      `ALTER TABLE tenant_users ADD COLUMN phone TEXT`,
+      `CREATE TABLE IF NOT EXISTS invoice_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        settings_json TEXT NOT NULL,
+        logo_r2_key TEXT,
+        logo_mime TEXT,
+        logo_size INTEGER,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
