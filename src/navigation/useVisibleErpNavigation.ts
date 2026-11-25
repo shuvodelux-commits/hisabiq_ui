@@ -3,18 +3,35 @@ import { useTenantSettings } from '../settings/TenantSettingsProvider';
 import { canManage, type SettingsPermission } from '../settings/model';
 import { erpNavigation, erpRoutePaths, erpFeatureIds, type ErpNavGroup } from './erpNavigation';
 import { getVisibleNavigation, resolveNavLocation } from './resolveErpNavigation';
+import { useSession } from '../integration/SessionProvider.tsx';
+import { resolveConnectedNavAccess, resolveEffectivePermissions } from '../integration/usePermissions.ts';
 
 /** The existing HisabIQ route and permission system, shared by both Sabab-style navs. */
 export function useVisibleErpNavigation() {
   const { state, actorId, personal } = useTenantSettings();
+  const { mode, snapshot } = useSession();
   const location = useLocation();
-  const nav = getVisibleNavigation(erpNavigation, {
+  const connectedPermissions = resolveEffectivePermissions(mode, snapshot, []);
+  const visible = getVisibleNavigation(erpNavigation, {
     availablePaths: erpRoutePaths,
-    enabledFeatures: erpFeatureIds,
-    canAccess: permission => permission === 'owner'
-      ? Boolean(state.sections.team.employees.find(e => e.id === actorId)?.roleIds.includes('owner'))
-      : canManage(state, actorId, permission as SettingsPermission)
+    enabledFeatures: mode === 'connected' && snapshot.status === 'authenticated'
+      ? new Set([...erpFeatureIds, ...snapshot.features])
+      : erpFeatureIds,
+    canAccess: (permission) => {
+      if (mode === 'connected') {
+        if (connectedPermissions.length === 0) return false;
+        return resolveConnectedNavAccess(snapshot, permission);
+      }
+      return permission === 'owner'
+        ? Boolean(state.sections.team.employees.find(e => e.id === actorId)?.roleIds.includes('owner'))
+        : canManage(state, actorId, permission as SettingsPermission);
+    },
   });
+  const nav = mode === 'connected'
+    ? visible.filter((group) =>
+        group.id === 'dashboard' || resolveConnectedNavAccess(snapshot, group.permission ?? group.id),
+      )
+    : visible;
   return {
     nav,
     active: resolveNavLocation(location.pathname + location.search, nav),

@@ -1,5 +1,5 @@
 import * as defaultApi from './auth.ts';
-import type { LoginResponse, MyAccessResponse } from './auth.ts';
+import type { LoginResponse, MyAccessResponse, SignupRequest, SignupResponse } from './auth.ts';
 import { ApiError } from './errors.ts';
 
 export const SESSION_STORAGE_KEY = 'hisabiq.live.session.v1';
@@ -14,6 +14,8 @@ export interface AuthApi {
   refreshSession(refreshToken: string, signal?: AbortSignal): Promise<LoginResponse>;
   logoutSession(refreshToken: string, signal?: AbortSignal): Promise<void>;
   readMyAccess(accessToken: string, signal?: AbortSignal): Promise<MyAccessResponse>;
+  signupAccount?(input: SignupRequest, signal?: AbortSignal): Promise<SignupResponse>;
+  switchTenant?(accessToken: string, tenantId: string, signal?: AbortSignal): Promise<SignupResponse>;
 }
 
 export interface CredentialStorage {
@@ -312,11 +314,23 @@ export class SessionStore {
       if (!this.current(epoch)) return;
       if (candidate) this.revokeCandidate(candidate.data.refreshToken);
       if (retainPrivateRefresh && original) {
-        this.refreshToken = original;
-        this.verified = verified;
-        this.publish(verified
-          ? { ...verified, status: 'locked', epoch, reason: 'offline', persistence: this.persistence }
-          : { status: 'signed-out', epoch });
+        const revoked = error instanceof ApiError && (
+          error.kind === 'protocol' ||
+          (error.kind === 'http' && (
+            error.status === 403 ||
+            error.code === 'INVALID_REFRESH_TOKEN' ||
+            error.code === 'REFRESH_TOKEN_REUSED'
+          ))
+        );
+        if (revoked) {
+          this.signOut(epoch);
+        } else {
+          this.refreshToken = original;
+          this.verified = verified;
+          this.publish(verified
+            ? { ...verified, status: 'locked', epoch, reason: 'offline', persistence: this.persistence }
+            : { status: 'signed-out', epoch });
+        }
       } else {
         this.signOut(epoch);
       }
@@ -329,6 +343,70 @@ export class SessionStore {
   loginWithPassword(identifier: string, password: string): Promise<void> {
     this.assertConnected();
     return this.authenticate(signal => this.api.loginPassword(identifier, password, signal), false);
+  }
+
+  signup(input: SignupRequest): Promise<void> {
+    this.assertConnected();
+    const fn = this.api.signupAccount ?? defaultApi.signupAccount;
+    return this.authenticate(signal => fn(input, signal), false);
+  }
+
+  async switchTenant(tenantId: string): Promise<void> {
+    this.assertConnected();
+    const current = this.snapshot;
+    if (current.status !== 'authenticated') {
+      throw new ApiError('protocol', 'Sign in before switching business');
+    }
+    if (tenantId === current.tenantId) return;
+    const priorEpoch = this.epoch;
+    const fn = this.api.switchTenant ?? defaultApi.switchTenant;
+    const controller = this.requestController();
+    let switched: Awaited<ReturnType<typeof fn>> | null = null;
+    try {
+      switched = await fn(current.accessToken, tenantId, controller.signal);
+      if (!this.current(priorEpoch)) {
+        this.revokeCandidate(switched.data.refreshToken);
+        return;
+      }
+      if (switched.data.tenant.id !== tenantId) {
+        throw protocolError();
+      }
+      const access = await this.api.readMyAccess(switched.data.accessToken, controller.signal);
+      if (!this.current(priorEpoch)) {
+        this.revokeCandidate(switched.data.refreshToken);
+        return;
+      }
+      if (access.data.tenantId !== tenantId || access.data.user.id !== switched.data.user.id) {
+        throw protocolError();
+      }
+      const nextEpoch = this.invalidatePending();
+      this.commit(switched, access, nextEpoch);
+    } catch (error) {
+      if (!this.current(priorEpoch)) return;
+      if (switched) {
+        // Server already rotated/revoked the previous refresh family when issuing switched tokens.
+        if (error instanceof ApiError && error.kind === 'network' && isCredential(switched.data.refreshToken)) {
+          const nextEpoch = this.invalidatePending();
+          this.refreshToken = switched.data.refreshToken;
+          this.persistence = this.saveRefresh(switched.data.refreshToken);
+          this.publish(this.verified
+            ? { ...this.verified, status: 'locked', epoch: nextEpoch, reason: 'offline', persistence: this.persistence }
+            : { status: 'locked', epoch: nextEpoch, reason: 'offline', persistence: this.persistence });
+        } else {
+          this.revokeCandidate(switched.data.refreshToken);
+          const nextEpoch = this.invalidatePending();
+          this.signOut(nextEpoch);
+        }
+      } else if (error instanceof ApiError && error.kind === 'http' && error.status === 401) {
+        // Current access token was rejected as unauthorized; fail closed.
+        const nextEpoch = this.invalidatePending();
+        this.signOut(nextEpoch);
+      }
+      // Pre-switch 400/403/5xx/network errors preserve the active authenticated session.
+      throw error;
+    } finally {
+      this.releaseController(controller);
+    }
   }
 
   loginWithPin(pin: string): Promise<void> {

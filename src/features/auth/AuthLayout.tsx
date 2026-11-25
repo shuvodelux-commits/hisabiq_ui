@@ -5,10 +5,15 @@ import { LogoLockup } from '../../components/brand/Logo';
 import { uiText, type UiLanguage } from '../../i18n/uiCopy';
 import './auth-preview.css';
 
-type Props = { language: UiLanguage; onLanguageChange: (value: UiLanguage) => void; children: ReactNode };
+type Props = {
+  language: UiLanguage;
+  onLanguageChange: (value: UiLanguage) => void;
+  hidePreviewFooter?: boolean;
+  children: ReactNode;
+};
 
 /** Approved Brand Guide composition, shared by all three login review states. */
-export function AuthLayout({ language, onLanguageChange, children }: Props) {
+export function AuthLayout({ language, onLanguageChange, hidePreviewFooter = false, children }: Props) {
   const text = (english: string, bangla: string) => uiText(language, english, bangla);
   const languageControl = <AppSelect
     label={text('Language', 'ভাষা')} value={language} compact
@@ -39,16 +44,18 @@ export function AuthLayout({ language, onLanguageChange, children }: Props) {
           {children}
         </section>
       </div>
-      <footer className="auth-preview-footer">
-        <p>{text('UI preview · No real sign-in · Sample accounts', 'UI প্রিভিউ · আসল সাইন ইন নয় · নমুনা অ্যাকাউন্ট')}</p>
-        <nav aria-label="Login design states">
-          <NavLink to="/login" end>{text('Sign in', 'সাইন ইন')}</NavLink>
-          <NavLink to="/login/pin">{text('Quick PIN', 'কুইক পিন')}</NavLink>
-          <NavLink to="/login/accounts">{text('Choose account', 'অ্যাকাউন্ট বাছুন')}</NavLink>
-          <NavLink to="/signup">{text('Sign up', 'নিবন্ধন')}</NavLink>
-          <NavLink to="/recovery">{text('Recovery', 'পাসওয়ার্ড ফেরত')}</NavLink>
-        </nav>
-      </footer>
+      {!hidePreviewFooter && (
+        <footer className="auth-preview-footer">
+          <p>{text('UI preview · No real sign-in · Sample accounts', 'UI প্রিভিউ · আসল সাইন ইন নয় · নমুনা অ্যাকাউন্ট')}</p>
+          <nav aria-label="Login design states">
+            <NavLink to="/login" end>{text('Sign in', 'সাইন ইন')}</NavLink>
+            <NavLink to="/login/pin">{text('Quick PIN', 'কুইক পিন')}</NavLink>
+            <NavLink to="/login/accounts">{text('Choose account', 'অ্যাকাউন্ট বাছুন')}</NavLink>
+            <NavLink to="/signup">{text('Sign up', 'নিবন্ধন')}</NavLink>
+            <NavLink to="/recovery">{text('Recovery', 'পাসওয়ার্ড ফেরত')}</NavLink>
+          </nav>
+        </footer>
+      )}
     </div>
   </main>;
 }

@@ -14,7 +14,7 @@ import { AppShell } from './components/layout/AppShell';
 import { readIntegrationMode } from './integration/config.ts';
 import { SessionProvider } from './integration/SessionProvider.tsx';
 import { ConnectedWorkspaceGate } from './integration/ConnectedWorkspaceGate.tsx';
-const ConnectedSettingsWorkspace = lazy(() => import('./integration/ConnectedSettingsWorkspace').then(module => ({ default: module.ConnectedSettingsWorkspace })));
+const ConnectedAppShell = lazy(() => import('./integration/ConnectedAppShell').then(module => ({ default: module.ConnectedAppShell })));
 
 const TenantSettingsPage = lazy(() => import('./settings/TenantSettingsPage').then(module => ({ default: module.TenantSettingsPage })));
 const TenantSubscription = lazy(() => import('./saas/TenantPortal').then(module => ({ default: module.TenantSubscription })));
@@ -78,7 +78,7 @@ export function App() {
         <Route path="/login" element={<PageBoundary><LoginPreviewPage view="password" /></PageBoundary>} />
         <Route path="/login/pin" element={<PageBoundary><LoginPreviewPage view="pin" /></PageBoundary>} />
         <Route path="/login/accounts" element={<PageBoundary><LoginPreviewPage view="accounts" /></PageBoundary>} />
-        <Route path="/signup" element={<ConnectedWorkspaceGate><PageBoundary><SignupPreviewPage /></PageBoundary></ConnectedWorkspaceGate>} />
+        <Route path="/signup" element={<PageBoundary><SignupPreviewPage /></PageBoundary>} />
         <Route path="/register" element={<Navigate to="/signup" replace />} />
         <Route path="/login/signup" element={<Navigate to="/signup" replace />} />
         <Route path="/recovery" element={<ConnectedWorkspaceGate><PageBoundary><RecoveryPreviewPage /></PageBoundary></ConnectedWorkspaceGate>} />
@@ -110,7 +110,7 @@ export function App() {
           <Route path="settings" element={<MagicPlatformSettings />} />
           <Route path="*" element={<Navigate to="/saas/home" replace />} />
         </Route>
-        <Route path="/app" element={integrationMode === 'connected' ? <PageBoundary><ConnectedSettingsWorkspace /></PageBoundary> : <ConnectedWorkspaceGate><AppShell /></ConnectedWorkspaceGate>}>
+        <Route path="/app" element={integrationMode === 'connected' ? <PageBoundary><ConnectedAppShell /></PageBoundary> : <ConnectedWorkspaceGate><AppShell /></ConnectedWorkspaceGate>}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="subscription" element={<TenantSubscription />} /><Route path="support" element={<TenantSupport />} /><Route path="support/:id" element={<TenantSupport detail />} />
           <Route path="settings" element={<TenantSettingsPage />} />
@@ -139,6 +139,7 @@ export function App() {
           <Route path="purchases/new" element={<PurchaseEditor />} />
           <Route path="expenses" element={<Expenses />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="*" element={integrationMode === 'connected' ? null : <Navigate to="dashboard" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

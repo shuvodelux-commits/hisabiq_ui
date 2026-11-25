@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Building2,
   Calculator as CalculatorIcon,
   ChevronDown,
+  KeyRound,
+  Lock,
   LogOut,
   Plus,
   Settings,
@@ -18,6 +21,8 @@ import {
 'lucide-react';
 import { ThemePicker } from './ThemePicker';
 import { Button } from '../Button';
+import { Input } from '../Input';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../Dialog';
 import { FloatingPanel } from './FloatingPanel';
 import { Calculator } from './Calculator';
 import { ErpNavMenu } from './ErpNavMenu';
@@ -25,11 +30,17 @@ import { SababTopNavStrip } from './SababTopNavStrip';
 import { GlobalSearchBox } from './GlobalSearchBox';
 import { LogoMark } from '../brand/Logo';
 import { useTenantSettings } from '../../settings/TenantSettingsProvider';
-import { useCashSession } from '../../contexts/CashSessionContext';
+import { useOptionalCashSession } from '../../contexts/CashSessionContext';
 import { notifications } from '../../data/dashboard';
 import { taka } from '../../utils/currency';
 import { useUiCopy } from '../../i18n/useUiCopy';
 import { lockBodyScroll } from '../../utils/bodyScrollLock';
+import { useSession } from '../../integration/SessionProvider.tsx';
+import { configurePin, listMyTenants, type TenantMembershipSummary } from '../../integration/auth.ts';
+import { ApiError } from '../../integration/errors.ts';
+
+const normalizeDigits = (value: string) =>
+  value.replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit))).replace(/\D/g, '').slice(0, 6);
 
 /** Presentation copy for static, preview-only notification fixtures. */
 const notificationBangla: Record<string, { title: string; body: string; time: string }> = {
@@ -48,17 +59,196 @@ const toneDot = {
 
 export function TopBar() {
   const { text, language } = useUiCopy();
-  const { setOpen, sessionOpen, expectedCash, canView, canStart, startBlocked, sessionDate, businessDate, enabled: cashEnabled } = useCashSession();
+  const { mode, snapshot, store } = useSession();
+  const connectedAuth = mode === 'connected' && snapshot.status === 'authenticated' ? snapshot : null;
+  const cashSession = useOptionalCashSession();
+  const setOpen = cashSession?.setOpen ?? (() => undefined);
+  const sessionOpen = cashSession?.sessionOpen ?? false;
+  const expectedCash = cashSession?.expectedCash ?? 0;
+  const canView = cashSession?.canView ?? false;
+  const canStart = cashSession?.canStart ?? false;
+  const startBlocked = cashSession?.startBlocked ?? false;
+  const sessionDate = cashSession?.sessionDate ?? null;
+  const businessDate = cashSession?.businessDate ?? '';
+  const cashEnabled = cashSession?.enabled ?? false;
   const { state,actorId } = useTenantSettings();
   const activeEmployee=state.sections.team.employees.find(employee=>employee.id===actorId&&employee.active);
-  const userName=activeEmployee?.name.trim()||text('User','ব্যবহারকারী');
-  const initials=userName.split(/\s+/).slice(0,2).map(part=>part[0]||'').join('').toUpperCase();
+  const userName = connectedAuth
+    ? connectedAuth.displayName.trim() || connectedAuth.username
+    : activeEmployee?.name.trim() || text('User','ব্যবহারকারী');
+  const initials = (userName.split(/\s+/).slice(0,2).map(part=>part[0]||'').join('').toUpperCase()) || 'U';
   const firstRole=activeEmployee?.roleIds[0];
-  const roleName=firstRole==='owner'?text('Owner','মালিক')
-    :state.sections.team.roles.find(role=>role.id===firstRole)?.name??text('Staff','কর্মী');
+  const roleName = connectedAuth
+    ? connectedAuth.roleName
+    : firstRole==='owner'?text('Owner','মালিক')
+      :state.sections.team.roles.find(role=>role.id===firstRole)?.name??text('Staff','কর্মী');
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const headerRef = useRef<HTMLElement>(null);
+  const currentPinRef = useRef<HTMLInputElement>(null);
+  const newPinRef = useRef<HTMLInputElement>(null);
+
+  const [pinDialogOpen, setPinDialogOpen] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [currentPin, setCurrentPin] = useState('');
+  const [needCurrentPin, setNeedCurrentPin] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState('');
+  const [pinSuccess, setPinSuccess] = useState('');
+  const [tenants, setTenants] = useState<TenantMembershipSummary[]>([]);
+  const [tenantsLoading, setTenantsLoading] = useState(false);
+  const [tenantsLoaded, setTenantsLoaded] = useState(false);
+  const [tenantsLoadError, setTenantsLoadError] = useState(false);
+  const [switchingTenantId, setSwitchingTenantId] = useState<string | null>(null);
+  const [tenantError, setTenantError] = useState('');
+  const connectedIdentityKey = connectedAuth ? `${connectedAuth.tenantId}:${connectedAuth.userId}:${connectedAuth.epoch}` : '';
+  const identityKeyRef = useRef(connectedIdentityKey);
+  identityKeyRef.current = connectedIdentityKey;
+  const tenantsAbortRef = useRef<AbortController | null>(null);
+  const pinAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    tenantsAbortRef.current?.abort();
+    tenantsAbortRef.current = null;
+    pinAbortRef.current?.abort();
+    pinAbortRef.current = null;
+    setTenants([]);
+    setTenantsLoading(false);
+    setTenantsLoaded(false);
+    setTenantsLoadError(false);
+    setTenantError('');
+    setSwitchingTenantId(null);
+    setPinDialogOpen(false);
+    setNewPin('');
+    setCurrentPin('');
+    setNeedCurrentPin(false);
+    setPinError('');
+    setPinSuccess('');
+    setPinBusy(false);
+    return () => {
+      tenantsAbortRef.current?.abort();
+      pinAbortRef.current?.abort();
+    };
+  }, [connectedIdentityKey]);
+
+  const loadTenants = (force = false) => {
+    if (!connectedAuth) return;
+    if (!force && (tenantsLoaded || tenantsLoading)) return;
+    tenantsAbortRef.current?.abort();
+    const controller = new AbortController();
+    tenantsAbortRef.current = controller;
+    const expectedKey = connectedIdentityKey;
+    setTenantsLoading(true);
+    setTenantsLoadError(false);
+    setTenantError('');
+    void listMyTenants(connectedAuth.accessToken, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted || identityKeyRef.current !== expectedKey) return;
+        setTenants(res.data.tenants);
+        setTenantsLoaded(true);
+        setTenantsLoadError(false);
+      })
+      .catch(() => {
+        if (controller.signal.aborted || identityKeyRef.current !== expectedKey) return;
+        setTenantsLoaded(false);
+        setTenantsLoadError(true);
+      })
+      .finally(() => {
+        if (tenantsAbortRef.current === controller) tenantsAbortRef.current = null;
+        if (identityKeyRef.current === expectedKey) setTenantsLoading(false);
+      });
+  };
+
+  const resetPinDialog = () => {
+    pinAbortRef.current?.abort();
+    pinAbortRef.current = null;
+    setNewPin('');
+    setCurrentPin('');
+    setPinError('');
+    setPinSuccess('');
+    setPinBusy(false);
+  };
+
+  const handlePinSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!connectedAuth || pinBusy) return;
+    setPinError('');
+    setPinSuccess('');
+    if (needCurrentPin && !/^\d{6}$/.test(currentPin)) {
+      setPinError(text('Enter your current 6-digit PIN.', 'আপনার বর্তমান ৬ সংখ্যার পিন দিন।'));
+      currentPinRef.current?.focus();
+      return;
+    }
+    if (!/^\d{6}$/.test(newPin)) {
+      setPinError(text('Enter a 6-digit numeric PIN.', '৬ সংখ্যার পিন দিন।'));
+      newPinRef.current?.focus();
+      return;
+    }
+    pinAbortRef.current?.abort();
+    const controller = new AbortController();
+    pinAbortRef.current = controller;
+    const expectedKey = connectedIdentityKey;
+    setPinBusy(true);
+    try {
+      await configurePin(
+        connectedAuth.accessToken,
+        newPin,
+        needCurrentPin ? currentPin : undefined,
+        controller.signal,
+      );
+      if (controller.signal.aborted || identityKeyRef.current !== expectedKey) return;
+      setNewPin('');
+      setCurrentPin('');
+      setNeedCurrentPin(true);
+      setPinSuccess(text('Quick PIN saved. You can now unlock this tab with your 6-digit PIN.', 'কুইক পিন সংরক্ষিত হয়েছে। এখন ৬ সংখ্যার পিন দিয়ে আনলক করা যাবে।'));
+    } catch (error) {
+      if (controller.signal.aborted || identityKeyRef.current !== expectedKey) return;
+      if (error instanceof ApiError && error.code === 'CURRENT_PIN_REQUIRED') {
+        setNeedCurrentPin(true);
+        setPinError(text('A PIN is already set. Enter your current 6-digit PIN to change it.', 'আগে থেকেই পিন সেট করা আছে। বদলাতে বর্তমান ৬ সংখ্যার পিন দিন।'));
+        window.setTimeout(() => currentPinRef.current?.focus(), 0);
+      } else if (error instanceof ApiError && error.code === 'INVALID_CREDENTIALS') {
+        setPinError(text('Current PIN is incorrect.', 'বর্তমান পিন সঠিক নয়।'));
+        currentPinRef.current?.focus();
+      } else if (error instanceof ApiError && error.code === 'ACCOUNT_LOCKED') {
+        setPinError(text('Too many wrong PIN attempts. Try again shortly.', 'অনেকবার ভুল পিন দেওয়া হয়েছে। কিছুক্ষণ পরে চেষ্টা করুন।'));
+      } else if (error instanceof ApiError && error.kind === 'http' && (error.status === 401 || error.status === 403)) {
+        setPinError(text('Your session expired. Please sign in again.', 'আপনার সেশনের মেয়াদ শেষ হয়েছে। আবার সাইন ইন করুন।'));
+      } else {
+        setPinError(text('Could not save PIN. Check your connection and try again.', 'পিন সংরক্ষণ করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'));
+      }
+    } finally {
+      if (pinAbortRef.current === controller) pinAbortRef.current = null;
+      if (identityKeyRef.current === expectedKey) setPinBusy(false);
+    }
+  };
+
+  const handleSwitchTenant = async (tenantId: string, close: () => void) => {
+    if (!connectedAuth || switchingTenantId || tenantId === connectedAuth.tenantId) return;
+    setSwitchingTenantId(tenantId);
+    setTenantError('');
+    try {
+      await store.switchTenant(tenantId);
+      close();
+      navigate('/app/dashboard', { replace: true });
+    } catch {
+      setTenantError(text('Could not switch business right now.', 'এই মুহূর্তে ব্যবসা পরিবর্তন করা যায়নি।'));
+    } finally {
+      setSwitchingTenantId(null);
+    }
+  };
+
+  const handleLock = (close: () => void) => {
+    close();
+    store.lock();
+    navigate('/login/pin', { replace: true });
+  };
+
+  const handleLogout = async (close: () => void) => {
+    close();
+    await store.logout();
+    navigate('/login', { replace: true });
+  };
 
   // Native focus/scrollIntoView must leave controls below the sticky header.
   useEffect(() => {
@@ -206,31 +396,49 @@ export function TopBar() {
                     {text("Close","বন্ধ করুন")}
                   </button>
                 </div>
-                <p className="px-4 py-1.5 text-[11px] text-ink-500">{text("Sample notifications · UI preview only","নমুনা নোটিফিকেশন · শুধু UI প্রিভিউ")}</p>
-                <ul className="max-h-80 divide-y divide-border overflow-auto">
-                  {notifications.map((n) =>
-                <li key={n.id} className="flex gap-3 px-4 py-3 hover:bg-ink-50">
-                      <span className={`mt-1.5 size-2 shrink-0 rounded-full ${toneDot[n.tone]}`} aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13px] font-medium text-ink">{text(n.title, notificationBangla[n.id]?.title ?? n.title)}</p>
-                        <p className="text-xs text-ink-500">{text(n.body, notificationBangla[n.id]?.body ?? n.body)}</p>
-                      </div>
-                      <span className="shrink-0 text-[11px] text-ink-400">{text(n.time, notificationBangla[n.id]?.time ?? n.time)}</span>
-                    </li>
+                {connectedAuth ? (
+                  <div className="px-4 py-6 text-center" data-connected-notifications-empty="">
+                    <p className="text-[13px] font-medium text-ink">
+                      {text('No live notifications yet', 'এখনো কোনো লাইভ নোটিফিকেশন নেই')}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-500">
+                      {text('Operational alerts appear here as modules connect.', 'মডিউল সংযুক্ত হলে লাইভ অ্যালার্ট এখানে দেখা যাবে।')}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="px-4 py-1.5 text-[11px] text-ink-500">{text("Sample notifications · UI preview only","নমুনা নোটিফিকেশন · শুধু UI প্রিভিউ")}</p>
+                    <ul className="max-h-80 divide-y divide-border overflow-auto">
+                      {notifications.map((n) =>
+                    <li key={n.id} className="flex gap-3 px-4 py-3 hover:bg-ink-50">
+                          <span className={`mt-1.5 size-2 shrink-0 rounded-full ${toneDot[n.tone]}`} aria-hidden="true" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-medium text-ink">{text(n.title, notificationBangla[n.id]?.title ?? n.title)}</p>
+                            <p className="text-xs text-ink-500">{text(n.body, notificationBangla[n.id]?.body ?? n.body)}</p>
+                          </div>
+                          <span className="shrink-0 text-[11px] text-ink-400">{text(n.time, notificationBangla[n.id]?.time ?? n.time)}</span>
+                        </li>
+                    )}
+                    </ul>
+                  </>
                 )}
-                </ul>
               </div>
             }
           </FloatingPanel>
 
           <FloatingPanel
             label={text("User menu","ব্যবহারকারীর মেনু")}
-            width={240}
+            width={256}
             trigger={({ open, toggle }) =>
             <button
-              onClick={toggle}
+              type="button"
+              onClick={() => {
+                if (!open && connectedAuth) loadTenants();
+                toggle();
+              }}
               aria-expanded={open}
               aria-label={text("User menu","ব্যবহারকারীর মেনু")+" "+initials+" "+userName+" "+roleName}
+              data-topbar-user-menu-trigger=""
               className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-ink-50">
               
                 <span className="flex size-7 items-center justify-center rounded-full bg-inverse text-[11px] font-semibold text-white">{initials}</span>{' '}
@@ -242,7 +450,116 @@ export function TopBar() {
               </button>
             }>
             
-            {(close) =>
+            {(close) => connectedAuth ? (
+              <div className="p-1.5 text-[13px]" data-connected-user-menu="">
+                <div className="px-2.5 py-2">
+                  <p className="font-medium text-ink">{userName}</p>
+                  <p className="text-xs text-ink-500">{connectedAuth.username}</p>
+                  <p className="mt-0.5 truncate text-[11px] font-medium text-teal-700">{connectedAuth.businessName}</p>
+                </div>
+                <div className="my-1 h-px bg-ink-100" />
+                <button
+                  type="button"
+                  onClick={() => { close(); navigate('/app/settings/business'); }}
+                  className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 py-1 text-ink-700 hover:bg-ink-50"
+                >
+                  <Settings className="size-4 text-ink-400" aria-hidden="true" />
+                  <span className="font-bn">{text('Business settings', 'ব্যবসার সেটিংস')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-connected-pin-trigger=""
+                  onClick={() => {
+                    close();
+                    resetPinDialog();
+                    setPinDialogOpen(true);
+                  }}
+                  className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 py-1 text-ink-700 hover:bg-ink-50"
+                >
+                  <KeyRound className="size-4 text-ink-400" aria-hidden="true" />
+                  <span className="font-bn">{text('Set / Change 6-digit PIN', '৬ সংখ্যার পিন সেট / বদলান')}</span>
+                </button>
+                {tenantsLoading && (
+                  <p className="px-2.5 py-1 text-[11px] text-ink-500" role="status">
+                    {text('Loading businesses…', 'ব্যবসার তালিকা লোড হচ্ছে…')}
+                  </p>
+                )}
+                {tenantsLoadError && !tenantsLoading && (
+                  <div className="px-2.5 py-1 text-[11px] text-ink-500">
+                    <span>{text('Could not load businesses.', 'ব্যবসার তালিকা লোড হয়নি।')}</span>{' '}
+                    <button
+                      type="button"
+                      onClick={() => loadTenants(true)}
+                      className="font-medium text-teal-700 hover:underline"
+                    >
+                      {text('Retry', 'আবার চেষ্টা')}
+                    </button>
+                  </div>
+                )}
+                {tenants.length > 1 && (
+                  <>
+                    <div className="my-1 h-px bg-ink-100" />
+                    <p className="px-2.5 py-1 text-[11px] font-medium text-ink-500">
+                      {text('Switch business', 'ব্যবসা বদলান')}
+                    </p>
+                    <div className="space-y-0.5" data-connected-tenant-switcher="">
+                      {tenants.map((item) => {
+                        const isCurrent = item.tenantId === connectedAuth.tenantId;
+                        const isSwitching = switchingTenantId === item.tenantId;
+                        return (
+                          <button
+                            key={item.tenantId}
+                            type="button"
+                            disabled={isCurrent || switchingTenantId !== null}
+                            onClick={() => { void handleSwitchTenant(item.tenantId, close); }}
+                            className={`flex h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left ${
+                              isCurrent
+                                ? 'bg-accent font-medium text-ink'
+                                : 'text-ink-700 hover:bg-ink-50 disabled:opacity-60'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <Building2 className="size-4 shrink-0 text-ink-400" aria-hidden="true" />
+                              <span className="truncate">{item.businessName}</span>
+                            </span>
+                            {isCurrent && (
+                              <span className="shrink-0 text-[11px] text-teal-700">
+                                {text('Active', 'চালু')}
+                              </span>
+                            )}
+                            {isSwitching && (
+                              <span className="shrink-0 text-[11px] text-ink-500">…</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {tenantError && (
+                      <p role="alert" className="px-2.5 py-1 text-[11px] text-danger">{tenantError}</p>
+                    )}
+                  </>
+                )}
+                <div className="my-1 h-px bg-ink-100" />
+                <button
+                  type="button"
+                  data-connected-lock-button=""
+                  onClick={() => handleLock(close)}
+                  className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 py-1 text-ink-700 hover:bg-ink-50"
+                >
+                  <Lock className="size-4 text-ink-400" aria-hidden="true" />
+                  <span className="font-bn">{text('Lock screen', 'স্ক্রিন লক করুন')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-connected-logout-button=""
+                  onClick={() => { void handleLogout(close); }}
+                  className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 py-1 text-danger hover:bg-ink-50"
+                >
+                  <LogOut className="size-4" aria-hidden="true" />
+                  <span className="font-bn">{text('Sign out', 'সাইন আউট')}</span>
+                </button>
+              </div>
+            ) : (
             <div className="p-1.5 text-[13px]">
                 <div className="px-2.5 py-2">
                   <p className="font-medium text-ink">{userName}</p>
@@ -268,13 +585,112 @@ export function TopBar() {
                   <LogOut className="size-4" /> {text("Sign out (preview only)","সাইন আউট (শুধু প্রিভিউ)")}
                 </button>
               </div>
-            }
+            )}
           </FloatingPanel>
         </div>
       </div>
 
       <SababTopNavStrip />
     </header>
+    {connectedAuth && (
+      <Dialog
+        open={pinDialogOpen}
+        onOpenChange={(open) => {
+          setPinDialogOpen(open);
+          if (!open) resetPinDialog();
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogTitle>{text('Quick 6-digit PIN', '৬ সংখ্যার কুইক পিন')}</DialogTitle>
+          <DialogDescription className="mt-1">
+            {text(
+              'Use a 6-digit PIN to unlock this tab quickly after locking the screen.',
+              'স্ক্রিন লক করার পর দ্রুত এই ট্যাব আনলক করতে ৬ সংখ্যার পিন সেট করুন।',
+            )}
+          </DialogDescription>
+          <form onSubmit={handlePinSubmit} noValidate className="mt-4 space-y-3" data-connected-pin-form="">
+            {needCurrentPin && (
+              <div className="space-y-1">
+                <label htmlFor="topbar-current-pin" className="block text-xs font-medium text-ink">
+                  {text('Current 6-digit PIN', 'বর্তমান ৬ সংখ্যার পিন')}
+                </label>
+                <Input
+                  ref={currentPinRef}
+                  id="topbar-current-pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  placeholder="••••••"
+                  value={currentPin}
+                  aria-invalid={!!pinError}
+                  aria-describedby={pinError ? 'topbar-pin-error' : undefined}
+                  onChange={(event) => {
+                    setCurrentPin(normalizeDigits(event.target.value));
+                    setPinError('');
+                  }}
+                />
+              </div>
+            )}
+            <div className="space-y-1">
+              <label htmlFor="topbar-new-pin" className="block text-xs font-medium text-ink">
+                {text('New 6-digit PIN', 'নতুন ৬ সংখ্যার পিন')}
+              </label>
+              <Input
+                ref={newPinRef}
+                id="topbar-new-pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={6}
+                placeholder="••••••"
+                value={newPin}
+                aria-invalid={!!pinError}
+                aria-describedby={pinError ? 'topbar-pin-error' : undefined}
+                onChange={(event) => {
+                  setNewPin(normalizeDigits(event.target.value));
+                  setPinError('');
+                }}
+              />
+            </div>
+            {!needCurrentPin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNeedCurrentPin(true);
+                  window.setTimeout(() => currentPinRef.current?.focus(), 0);
+                }}
+                className="text-xs font-medium text-teal-700 hover:underline"
+              >
+                {text('Already have a PIN? Enter current PIN', 'আগে থেকেই পিন আছে? বর্তমান পিন দিন')}
+              </button>
+            )}
+            {pinError && (
+              <p id="topbar-pin-error" role="alert" className="text-xs font-medium text-danger">{pinError}</p>
+            )}
+            {pinSuccess && (
+              <p role="status" className="text-xs font-medium text-teal-700">{pinSuccess}</p>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPinDialogOpen(false);
+                  resetPinDialog();
+                }}
+              >
+                {text('Close', 'বন্ধ করুন')}
+              </Button>
+              <Button type="submit" size="sm" disabled={pinBusy}>
+                {pinBusy ? text('Saving…', 'সংরক্ষণ হচ্ছে…') : text('Save PIN', 'পিন সংরক্ষণ করুন')}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    )}
     {createPortal(
       <AnimatePresence>
         {navOpen && (

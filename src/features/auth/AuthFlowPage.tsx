@@ -1,10 +1,12 @@
-import { useState, type FormEvent, type ChangeEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, Smartphone } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Building2, CheckCircle2, Eye, EyeOff, LockKeyhole, Mail, Phone, ShieldCheck, Smartphone } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { AuthLayout } from './AuthLayout';
 import { showBanglaHelper, uiText, type UiLanguage } from '../../i18n/uiCopy';
+import { useSession } from '../../integration/SessionProvider.tsx';
+import { ApiError } from '../../integration/errors.ts';
 
 type Mode = 'signup' | 'recovery';
 type Channel = 'gmail' | 'sms';
@@ -16,8 +18,254 @@ const digits = (value: string) => value.replace(/[০-৯]/g, digit => String('�
 const normalizedPhone = (phone: string) => digits(phone).trim().replace(/[\s-]/g, '').replace(/^\+?880/, '0');
 const validPhone = (phone: string) => /^01[3-9]\d{8}$/.test(normalizedPhone(phone));
 
-export function SignupPreviewPage() { return <AuthFlowPage mode="signup" />; }
+export function SignupPreviewPage() {
+  const { mode } = useSession();
+  if (mode === 'connected') return <ConnectedSignupScreen />;
+  return <AuthFlowPage mode="signup" />;
+}
 export function RecoveryPreviewPage() { return <AuthFlowPage mode="recovery" />; }
+
+/** Live connected registration screen (Phase 1B). Calls POST /api/v1/auth/signup via SessionStore. */
+function ConnectedSignupScreen() {
+  const { snapshot, store } = useSession();
+  const navigate = useNavigate();
+  const [language, setLanguage] = useState<UiLanguage>(() => {
+    try {
+      const stored = localStorage.getItem(languageKey);
+      if (stored === 'English' || stored === 'Bangla' || stored === 'English + Bangla') return stored;
+    } catch { /* optional preference */ }
+    return 'English + Bangla';
+  });
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<'fullName' | 'phone' | 'businessName' | 'password' | 'confirm', string>>>({});
+  const [serverError, setServerError] = useState('');
+
+  const nameRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const businessRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+
+  const t = (en: string, bn: string) => uiText(language, en, bn);
+  const helper = showBanglaHelper(language);
+  const busy = pending || snapshot.status === 'authenticating';
+
+  useEffect(() => {
+    if (snapshot.status === 'authenticated') {
+      navigate('/app/dashboard', { replace: true });
+    }
+  }, [snapshot.status, navigate]);
+
+  const setLanguagePreference = (value: UiLanguage) => {
+    setLanguage(value);
+    setErrors({});
+    setServerError('');
+    try { localStorage.setItem(languageKey, value); } catch { /* optional preference */ }
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setServerError('');
+
+    const normalized = normalizedPhone(phone);
+    const trimmedName = fullName.trim();
+    const trimmedBusiness = businessName.trim();
+    const next: Partial<Record<'fullName' | 'phone' | 'businessName' | 'password' | 'confirm', string>> = {};
+    if (!trimmedName) next.fullName = t('Enter your name.', 'আপনার নাম লিখুন।');
+    else if (trimmedName.length > 120) next.fullName = t('Use 120 characters or fewer.', 'সর্বোচ্চ ১২০টি অক্ষর ব্যবহার করুন।');
+    if (!/^01[3-9]\d{8}$/.test(normalized)) next.phone = t('Enter a valid Bangladesh mobile number.', 'বাংলাদেশের সঠিক মোবাইল নম্বর লিখুন।');
+    if (!trimmedBusiness) next.businessName = t('Enter a business name.', 'ব্যবসার নাম লিখুন।');
+    else if (trimmedBusiness.length > 200) next.businessName = t('Use 200 characters or fewer.', 'সর্বোচ্চ ২০০টি অক্ষর ব্যবহার করুন।');
+    if (password.length < 8) next.password = t('Use at least 8 characters.', 'অন্তত ৮টি অক্ষর ব্যবহার করুন।');
+    else if (password.length > 200) next.password = t('Use 200 characters or fewer.', 'সর্বোচ্চ ২০০টি অক্ষর ব্যবহার করুন।');
+    if (!confirm || confirm !== password) next.confirm = t('Passwords must match.', 'দুইটি পাসওয়ার্ড একই হতে হবে।');
+
+    setErrors(next);
+    if (next.fullName) { nameRef.current?.focus(); return; }
+    if (next.phone) { phoneRef.current?.focus(); return; }
+    if (next.businessName) { businessRef.current?.focus(); return; }
+    if (next.password) { passwordRef.current?.focus(); return; }
+    if (next.confirm) { confirmRef.current?.focus(); return; }
+
+    setPending(true);
+    try {
+      await store.signup({
+        fullName: trimmedName,
+        phone: normalized,
+        password,
+        businessName: trimmedBusiness,
+      });
+      setPassword('');
+      setConfirm('');
+      setVisible(false);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'PHONE_ALREADY_REGISTERED') {
+        setServerError(t('This mobile number already has an account. Sign in instead.', 'এই মোবাইল নম্বর দিয়ে আগেই অ্যাকাউন্ট খোলা আছে। সাইন ইন করুন।'));
+        phoneRef.current?.focus();
+      } else if (error instanceof ApiError && error.code === 'VALIDATION_ERROR') {
+        setServerError(t('Please check your details and try again.', 'তথ্যগুলো পরীক্ষা করে আবার চেষ্টা করুন।'));
+        const field = typeof error.details === 'object' && error.details !== null && 'field' in error.details
+          ? String((error.details as { field?: unknown }).field ?? '') : '';
+        if (field === 'fullName') nameRef.current?.focus();
+        else if (field === 'phone') phoneRef.current?.focus();
+        else if (field === 'businessName') businessRef.current?.focus();
+        else if (field === 'password') passwordRef.current?.focus();
+      } else {
+        setServerError(t('Could not create account right now. Check your connection and try again.', 'এই মুহূর্তে অ্যাকাউন্ট তৈরি করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'));
+      }
+      setPassword('');
+      setConfirm('');
+      setVisible(false);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <AuthLayout language={language} onLanguageChange={setLanguagePreference} hidePreviewFooter>
+      <Link to="/login" className="auth-flow-back">
+        <ArrowLeft size={15} aria-hidden="true" />
+        {t('Back to sign in', 'সাইন ইনে ফিরুন')}
+      </Link>
+      <h1 id="auth-title" className="auth-title">{t('Create account', 'অ্যাকাউন্ট খুলুন')}</h1>
+      <p className="auth-subtitle">
+        {t('Start your business on HisabIQ with your Bangladesh mobile number.', 'বাংলাদেশের মোবাইল নম্বর দিয়ে HisabIQ-এ আপনার ব্যবসা শুরু করুন।')}
+      </p>
+      <form className="auth-form auth-flow-form" noValidate onSubmit={handleSubmit} aria-busy={busy} data-connected-signup-form="">
+        <div className="auth-field">
+          <label htmlFor="auth-signup-name">{t('Your name', 'আপনার নাম')}</label>
+          <Input
+            ref={nameRef}
+            id="auth-signup-name"
+            name="fullName"
+            type="text"
+            autoComplete="name"
+            maxLength={120}
+            placeholder={t('Full name', 'পুরো নাম')}
+            value={fullName}
+            aria-invalid={!!errors.fullName}
+            aria-describedby={errors.fullName ? 'auth-signup-error-name' : undefined}
+            onChange={(event) => { setFullName(event.target.value); setErrors(c => ({ ...c, fullName: undefined })); setServerError(''); }}
+          />
+          {errors.fullName && <p id="auth-signup-error-name" className="auth-error" role="alert">{errors.fullName}</p>}
+        </div>
+
+        <div className="auth-field">
+          <label htmlFor="auth-signup-phone">{t('Mobile number', 'মোবাইল নম্বর')}</label>
+          {helper && <p lang="bn" className="auth-field-helper font-bn">বাংলাদেশের মোবাইল নম্বর দিন</p>}
+          <div className="auth-input-icon">
+            <Phone className="auth-leading-icon" aria-hidden="true" />
+            <Input
+              ref={phoneRef}
+              id="auth-signup-phone"
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              className="pl-9"
+              placeholder="01XXXXXXXXX"
+              value={phone}
+              aria-invalid={!!errors.phone}
+              aria-describedby={errors.phone ? 'auth-signup-error-phone' : undefined}
+              onChange={(event) => { setPhone(event.target.value); setErrors(c => ({ ...c, phone: undefined })); setServerError(''); }}
+            />
+          </div>
+          {errors.phone && <p id="auth-signup-error-phone" className="auth-error" role="alert">{errors.phone}</p>}
+        </div>
+
+        <div className="auth-field">
+          <label htmlFor="auth-signup-business">{t('Business / shop name', 'ব্যবসা / দোকানের নাম')}</label>
+          <div className="auth-input-icon">
+            <Building2 className="auth-leading-icon" aria-hidden="true" />
+            <Input
+              ref={businessRef}
+              id="auth-signup-business"
+              name="businessName"
+              type="text"
+              autoComplete="organization"
+              maxLength={200}
+              className="pl-9"
+              placeholder={t('Your business name', 'দোকানের নাম')}
+              value={businessName}
+              aria-invalid={!!errors.businessName}
+              aria-describedby={errors.businessName ? 'auth-signup-error-business' : undefined}
+              onChange={(event) => { setBusinessName(event.target.value); setErrors(c => ({ ...c, businessName: undefined })); setServerError(''); }}
+            />
+          </div>
+          {errors.businessName && <p id="auth-signup-error-business" className="auth-error" role="alert">{errors.businessName}</p>}
+        </div>
+
+        <div className="auth-field">
+          <div className="auth-field-heading">
+            <label htmlFor="auth-signup-password">{t('Password', 'পাসওয়ার্ড')}</label>
+            <button
+              type="button"
+              className="auth-text-link auth-visibility"
+              onClick={() => setVisible(current => !current)}
+              aria-pressed={visible}
+            >
+              {visible ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+              {visible ? t('Hide', 'লুকান') : t('Show', 'দেখুন')}
+            </button>
+          </div>
+          <div className="auth-input-icon">
+            <LockKeyhole className="auth-leading-icon" aria-hidden="true" />
+            <Input
+              ref={passwordRef}
+              id="auth-signup-password"
+              name="password"
+              type={visible ? 'text' : 'password'}
+              autoComplete="new-password"
+              maxLength={200}
+              className="pl-9"
+              placeholder={t('At least 8 characters', 'অন্তত ৮টি অক্ষর')}
+              value={password}
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? 'auth-signup-error-password' : undefined}
+              onChange={(event) => { setPassword(event.target.value); setErrors(c => ({ ...c, password: undefined })); setServerError(''); }}
+            />
+          </div>
+          {errors.password && <p id="auth-signup-error-password" className="auth-error" role="alert">{errors.password}</p>}
+        </div>
+
+        <div className="auth-field">
+          <label htmlFor="auth-signup-confirm">{t('Confirm password', 'পাসওয়ার্ড আবার লিখুন')}</label>
+          <Input
+            ref={confirmRef}
+            id="auth-signup-confirm"
+            name="confirmPassword"
+            type={visible ? 'text' : 'password'}
+            autoComplete="new-password"
+            maxLength={200}
+            placeholder={t('Repeat your password', 'পাসওয়ার্ড আবার লিখুন')}
+            value={confirm}
+            aria-invalid={!!errors.confirm}
+            aria-describedby={errors.confirm ? 'auth-signup-error-confirm' : undefined}
+            onChange={(event) => { setConfirm(event.target.value); setErrors(c => ({ ...c, confirm: undefined })); setServerError(''); }}
+          />
+          {errors.confirm && <p id="auth-signup-error-confirm" className="auth-error" role="alert">{errors.confirm}</p>}
+        </div>
+
+        {serverError && <p className="auth-error" role="alert">{serverError}</p>}
+
+        <Button type="submit" className="auth-submit w-full" disabled={busy} aria-busy={busy}>
+          {busy ? t('Creating account…', 'অ্যাকাউন্ট তৈরি হচ্ছে…') : t('Create account', 'অ্যাকাউন্ট খুলুন')}
+        </Button>
+      </form>
+      <p className="auth-create auth-flow-switch">
+        {t('Already have an account?', 'আগেই অ্যাকাউন্ট আছে?')}{' '}
+        <Link className="auth-text-link" to="/login">{t('Sign in', 'সাইন ইন')}</Link>
+      </p>
+    </AuthLayout>
+  );
+}
 
 /** Public onboarding UI only: no account, OTP, session or password API is called. */
 function AuthFlowPage({ mode }: { mode: Mode }) {

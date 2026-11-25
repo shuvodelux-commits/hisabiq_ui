@@ -454,6 +454,10 @@ export function CashSessionProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function useOptionalCashSession(): CashSessionContextValue | null {
+  return useContext(CashSessionContext);
+}
+
 export function useCashSession(): CashSessionContextValue {
   const value = useContext(CashSessionContext);
   if (!value) throw new Error('useCashSession must be used inside CashSessionProvider');
