@@ -17,6 +17,8 @@ export default defineConfig({
         miniflare: {
           bindings: {
             TEST_CONTROL_MIGRATIONS: migrations,
+            JWT_SECRET: 'test-only-hisabiq-jwt-secret-min-32-bytes-length-2026',
+            PBKDF2_ITERATIONS: '10001',
           },
         },
       };
