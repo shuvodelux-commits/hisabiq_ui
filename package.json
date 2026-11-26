@@ -21,6 +21,7 @@
     "typecheck:worker": "npm --prefix worker run typecheck",
     "test:e2e:phase1b": "node scripts/phase1b-connected-cloudflare-e2e.cjs",
     "test:e2e:phase2b": "node scripts/phase2b-connected-settings-team-invoice-e2e.cjs",
+    "test:e2e:phase3b": "node scripts/phase3b-connected-products-inventory-e2e.cjs",
     "test:theme": "node scripts/theme-browser.cjs",
     "test:sidebar-target-size": "node scripts/deep-sidebar-target-size-browser.cjs",
     "test:saas": "node scripts/saas-browser.cjs",

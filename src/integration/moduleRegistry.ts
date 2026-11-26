@@ -11,7 +11,7 @@ export interface ConnectedModuleDescriptor {
 const REGISTRY: Record<string, ConnectedModuleDescriptor> = {
   dashboard: { id: 'dashboard', label: 'Dashboard', bn: 'ড্যাশবোর্ড', status: 'live', targetPhase: 'Phase 1B / Phase 6' },
   settings: { id: 'settings', label: 'Settings', bn: 'সেটিংস', status: 'live', targetPhase: 'Phase 2' },
-  products: { id: 'products', label: 'Products & Inventory', bn: 'পণ্য ও স্টক', status: 'pending', targetPhase: 'Phase 3' },
+  products: { id: 'products', label: 'Products & Inventory', bn: 'পণ্য ও স্টক', status: 'live', targetPhase: 'Phase 3' },
   parties: { id: 'parties', label: 'Parties & Ledgers', bn: 'ক্রেতা ও সরবরাহকারী', status: 'pending', targetPhase: 'Phase 4' },
   finance: { id: 'finance', label: 'Finance & Counter', bn: 'ফাইন্যান্স ও কাউন্টার', status: 'pending', targetPhase: 'Phase 4' },
   counter: { id: 'counter', label: 'Counter', bn: 'কাউন্টার', status: 'pending', targetPhase: 'Phase 4' },

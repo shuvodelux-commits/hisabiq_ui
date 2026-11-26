@@ -14,10 +14,13 @@ on:
       - 'src/App.tsx'
       - 'scripts/phase1b-connected-cloudflare-e2e.cjs'
       - 'scripts/phase2b-connected-settings-team-invoice-e2e.cjs'
+      - 'scripts/phase3b-connected-products-inventory-e2e.cjs'
       - 'tests/phase1bConnectedAppShell.test.ts'
       - 'tests/phase2bConnectedSettingsTeamInvoice.test.ts'
+      - 'tests/phase3bConnectedProducts.test.ts'
       - 'tests/workerAuthContract.test.ts'
       - 'tests/workerPhase2Contract.test.ts'
+      - 'tests/workerPhase3Contract.test.ts'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
@@ -61,15 +64,16 @@ jobs:
 
       - name: Connected contract & shell unit tests
         run: |
-          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts
+          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B)
+      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B + 3B)
         run: |
           npm run test:e2e:phase1b
           npm run test:e2e:phase2b
+          npm run test:e2e:phase3b
 
       - name: Worker bundle dry-run
         run: |
