@@ -40,3 +40,63 @@ export declare function decodeInventoryAdjustmentResponse(
   raw: unknown,
   command: ReturnType<typeof validateInventoryAdjustmentCommand>,
 ): { data: Record<string, unknown> };
+export declare function decodePartySetup(raw: unknown): {
+  data: {
+    groups: Array<{ id: string; name: string }>;
+    features: { customerGroups: boolean; vendors: boolean };
+    fields: { address: boolean; guardianName: boolean; nid: boolean; email: boolean; notes: boolean };
+  };
+};
+export declare function decodeTradingPartyList(
+  raw: unknown,
+  selected: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+  summary: Record<string, number | null>;
+};
+export declare function decodeTradingPartyDetail(
+  raw: unknown,
+  selected: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+): { data: Record<string, unknown> };
+export declare function decodeHistoricalPartyOpening(
+  raw: unknown,
+  selected: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+): { data: Record<string, unknown> | null };
+export declare function decodeTradingLedger(
+  raw: unknown,
+  selected: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+  partyId: string,
+): {
+  partyId: string;
+  partyName: string;
+  openingBalance: Record<string, unknown>;
+  rows: Array<Record<string, unknown>>;
+  closingBalance: Record<string, unknown>;
+  totalDebitMinor: number;
+  totalCreditMinor: number;
+  page: { nextCursor: string | null; hasMore: boolean };
+};
+export declare function decodePartyV2CreateReceipt(
+  raw: unknown,
+  selected: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+): { data: { id: string; version: number; selectedRole: string; status: string } };
+export declare function decodePartyV2EditReceipt(
+  raw: unknown,
+  requestedId: string,
+  selectedRole: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+  submittedVersion: number,
+): { data: { id: string; version: number; selectedRole: string; status: string } };
+export declare function decodePartyV2StatusReceipt(
+  raw: unknown,
+  requestedId: string,
+  selectedRole: 'CUSTOMER' | 'SUPPLIER' | 'VENDOR',
+  submittedVersion: number,
+  requestedStatus: 'ACTIVE' | 'INACTIVE',
+): { data: { id: string; version: number; selectedRole: string; status: string } };
+export declare function decodePurchaseSupplier(raw: unknown): { data: Record<string, unknown> };
+export declare function decodePurchaseSupplierList(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+  summary: Record<string, number | null>;
+};
