@@ -248,10 +248,11 @@ async function main() {
     await page.locator('#unit-sell-0').fill('4400');
     await page.locator('#unit-buy-0').fill('3950');
 
+    const workspace = page.locator('[data-connected-products-workspace]');
     await page.getByRole('button', { name: /Create product/i }).click();
     await page.locator('[data-connected-product-form]').waitFor({ state: 'hidden', timeout: 15_000 });
-    await page.getByText('Miniket Rice 5kg').waitFor({ timeout: 10_000 });
-    await page.getByText(/1 Box = 12 Piece/i).waitFor({ timeout: 10_000 });
+    await workspace.getByText('Miniket Rice 5kg', { exact: true }).waitFor({ timeout: 10_000 });
+    await workspace.getByText(/1 Box = 12 Piece/i).waitFor({ timeout: 10_000 });
     console.log('[phase3b-e2e] ✓ D03 multi-unit product creation verified.');
 
     // 5. Upload private R2 Product Thumbnail & verify live <img> render + reload persistence
@@ -270,13 +271,13 @@ async function main() {
     // Generate server EAN-13 barcode via row menu
     await page.getByRole('button', { name: /Actions for Miniket Rice 5kg/i }).click();
     await page.getByRole('button', { name: /Generate barcode/i }).click();
-    await page.getByText(/BC: 200/).waitFor({ timeout: 10_000 });
+    await workspace.getByText(/BC: 200/).waitFor({ timeout: 10_000 });
 
     // Reload page and confirm product + R2 row thumbnail + barcode persist from Cloudflare DO/R2
     await page.reload({ waitUntil: 'networkidle' });
-    await page.locator('[data-connected-products-workspace]').waitFor({ timeout: 15_000 });
-    await page.getByText('Miniket Rice 5kg').waitFor({ timeout: 10_000 });
-    await page.getByText(/BC: 200/).waitFor({ timeout: 10_000 });
+    await workspace.waitFor({ timeout: 15_000 });
+    await workspace.getByText('Miniket Rice 5kg', { exact: true }).waitFor({ timeout: 10_000 });
+    await workspace.getByText(/BC: 200/).waitFor({ timeout: 10_000 });
     const rowThumb = page.locator('[data-connected-row-thumb]').first();
     await rowThumb.waitFor({ timeout: 10_000 });
     console.log('[phase3b-e2e] ✓ Private R2 product thumbnail + server barcode + reload persistence verified.');
@@ -328,8 +329,8 @@ async function main() {
     await page.getByRole('button', { name: 'Close', exact: true }).first().click();
 
     await page.reload({ waitUntil: 'networkidle' });
-    await page.getByText('Fresh Milk 1L').waitFor({ timeout: 10_000 });
-    await page.getByText('Butter 200g').waitFor({ timeout: 10_000 });
+    await workspace.getByText('Fresh Milk 1L', { exact: true }).waitFor({ timeout: 10_000 });
+    await workspace.getByText('Butter 200g', { exact: true }).waitFor({ timeout: 10_000 });
     console.log('[phase3b-e2e] ✓ Atomic CSV batch import + reload persistence verified.');
 
     // 8. Second-browser Cashier RBAC & strict cost-hiding verification (Products + Inventory tabs)
@@ -375,8 +376,9 @@ async function main() {
     await cashierPage.locator('[data-connected-dashboard]').waitFor({ timeout: 20_000 });
 
     await cashierPage.getByRole('button', { name: /Products & Inventory/i }).click();
-    await cashierPage.locator('[data-connected-products-workspace]').waitFor({ timeout: 15_000 });
-    await cashierPage.getByText('Miniket Rice 5kg').waitFor({ timeout: 10_000 });
+    const cashierWorkspace = cashierPage.locator('[data-connected-products-workspace]');
+    await cashierWorkspace.waitFor({ timeout: 15_000 });
+    await cashierWorkspace.getByText('Miniket Rice 5kg', { exact: true }).waitFor({ timeout: 10_000 });
 
     // Cashier MUST NOT see Purchase, Stock value, Add product, Import CSV, or Adjust stock controls!
     assert.equal(await cashierPage.getByRole('columnheader', { name: /^Purchase$/i }).count(), 0);
@@ -436,8 +438,9 @@ async function main() {
     await editorPage.getByRole('button', { name: 'Sign in', exact: true }).click();
     await editorPage.locator('[data-connected-dashboard]').waitFor({ timeout: 20_000 });
     await editorPage.getByRole('button', { name: /Products & Inventory/i }).click();
-    await editorPage.locator('[data-connected-products-workspace]').waitFor({ timeout: 15_000 });
-    await editorPage.getByText('Miniket Rice 5kg').waitFor({ timeout: 10_000 });
+    const editorWorkspace = editorPage.locator('[data-connected-products-workspace]');
+    await editorWorkspace.waitFor({ timeout: 15_000 });
+    await editorWorkspace.getByText('Miniket Rice 5kg', { exact: true }).waitFor({ timeout: 10_000 });
 
     await editorPage.getByRole('button', { name: /Actions for Miniket Rice 5kg/i }).click();
     await editorPage.getByRole('button', { name: /Edit product & image/i }).click();
@@ -446,14 +449,14 @@ async function main() {
     await editorPage.locator('#prod-sell').fill('390');
     await editorPage.getByRole('button', { name: /Save changes/i }).click();
     await editorPage.locator('[data-connected-product-form]').waitFor({ state: 'hidden', timeout: 15_000 });
-    await editorPage.getByText('৳390').first().waitFor({ timeout: 10_000 });
+    await editorWorkspace.getByText('৳390', { exact: true }).first().waitFor({ timeout: 10_000 });
     await editorCtx.close();
 
     // Confirm Owner still sees original Purchase price ৳340 preserved intact after non-cost-view edit!
     await page.getByRole('button', { name: /Refresh/i }).click();
-    const ownerRiceRow = page.locator('tbody tr', { hasText: 'Miniket Rice 5kg' }).first();
-    await ownerRiceRow.getByText('৳390').waitFor({ timeout: 10_000 });
-    await ownerRiceRow.getByText('৳340').waitFor({ timeout: 10_000 });
+    const ownerRiceRow = workspace.locator('tbody tr', { hasText: 'Miniket Rice 5kg' }).first();
+    await ownerRiceRow.getByText('৳390', { exact: true }).waitFor({ timeout: 10_000 });
+    await ownerRiceRow.getByText('৳340', { exact: true }).waitFor({ timeout: 10_000 });
     console.log('[phase3b-e2e] ✓ P0-2 non-cost-view product edit preserved Owner purchase cost (৳340) cleanly.');
 
     // Mobile responsive check (390x844) on Cashier page
