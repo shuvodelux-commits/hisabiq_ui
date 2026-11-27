@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon } from 'lucide-react';
+import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon, Users } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import { PageBoundary } from '../components/layout/PageBoundary';
@@ -12,9 +12,11 @@ import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
 import { ConnectedSettingsWorkspace } from './ConnectedSettingsWorkspace.tsx';
 import { ConnectedProductsWorkspace } from './ConnectedProductsWorkspace.tsx';
+import { ConnectedPartiesWorkspace } from './ConnectedPartiesWorkspace.tsx';
+import { hasAnyPartiesAccess } from './party-writes.ts';
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–3B):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–4B):
  * Mounts the real HisabIQ Sidebar + TopBar once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or CashSessionStore).
@@ -100,6 +102,8 @@ function ConnectedShellFrame() {
               <ConnectedSettingsWorkspace embedded />
             ) : moduleInfo.id === 'products' ? (
               <ConnectedProductsWorkspace />
+            ) : moduleInfo.id === 'parties' ? (
+              <ConnectedPartiesWorkspace />
             ) : (
               <ConnectedPendingModulePanel
                 label={moduleInfo.label}
@@ -140,6 +144,7 @@ function ConnectedDashboardOverview() {
   if (snapshot.status !== 'authenticated') return null;
   const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
   const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
+  const canOpenParties = hasAnyPartiesAccess(snapshot.permissions);
 
   return (
     <section
@@ -159,7 +164,7 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          {(canOpenProducts || canOpenSettings) && (
+          {(canOpenProducts || canOpenParties || canOpenSettings) && (
             <div className="flex flex-wrap items-center gap-2">
               {canOpenProducts && (
                 <Button
@@ -170,6 +175,18 @@ function ConnectedDashboardOverview() {
                 >
                   <Package className="size-4" aria-hidden="true" />
                   {text('Products & Inventory', 'পণ্য ও স্টক')}
+                </Button>
+              )}
+              {canOpenParties && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/parties')}
+                >
+                  <Users className="size-4" aria-hidden="true" />
+                  {text('Parties & Ledgers', 'পার্টি ও লেজার')}
                 </Button>
               )}
               {canOpenSettings && (

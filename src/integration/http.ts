@@ -80,11 +80,89 @@ function isPartyV2StatusBody(value: unknown): boolean {
     value.version > 0 && value.version < Number.MAX_SAFE_INTEGER &&
     (value.status === 'ACTIVE' || value.status === 'INACTIVE');
 }
+/** Strict PATCH-only full trading profile edit (Phase 4A / MOD-004). */
+function isPartyV2ProfilePath(path: string): boolean {
+  return /^\/api\/v2\/parties\/[0-7][0-9A-HJKMNP-TV-Z]{25}\/profile$/.test(path);
+}
+function isPartyV2ProfileBody(value: unknown): boolean {
+  if (!record(value)) return false;
+  const keys = [
+    'selectedRole', 'version', 'name', 'roles', 'phone', 'address',
+    'guardianName', 'nid', 'email', 'notes', 'customerGroupId', 'creditLimitMinor',
+  ];
+  const validRole = (r: unknown): r is 'CUSTOMER' | 'SUPPLIER' | 'VENDOR' =>
+    r === 'CUSTOMER' || r === 'SUPPLIER' || r === 'VENDOR';
+  const nullableStr = (v: unknown, max: number) =>
+    v === null || (typeof v === 'string' && v.length <= max);
+  if (Object.keys(value).length !== keys.length ||
+      !keys.every(key => Object.prototype.hasOwnProperty.call(value, key)) ||
+      !validRole(value.selectedRole) ||
+      typeof value.version !== 'number' || !Number.isSafeInteger(value.version) ||
+      value.version <= 0 || value.version >= Number.MAX_SAFE_INTEGER ||
+      typeof value.name !== 'string' || value.name.trim().length < 1 || value.name.trim().length > 200 ||
+      !Array.isArray(value.roles) || value.roles.length < 1 || value.roles.length > 3 ||
+      !value.roles.every(validRole) || new Set(value.roles).size !== value.roles.length ||
+      !value.roles.includes(value.selectedRole)) return false;
+  const hasCustomer = value.roles.includes('CUSTOMER');
+  if (!nullableStr(value.phone, 30) ||
+      (hasCustomer && (typeof value.phone !== 'string' || value.phone.trim().length === 0))) return false;
+  if (!nullableStr(value.address, 500) || !nullableStr(value.guardianName, 200) ||
+      !nullableStr(value.nid, 60) || !nullableStr(value.email, 200) ||
+      !nullableStr(value.notes, 2000)) return false;
+  const ulidRe = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+  if (!(value.customerGroupId === null || (typeof value.customerGroupId === 'string' && ulidRe.test(value.customerGroupId)))) return false;
+  if (!(value.creditLimitMinor === null ||
+      (typeof value.creditLimitMinor === 'number' && Number.isSafeInteger(value.creditLimitMinor) &&
+        value.creditLimitMinor >= 0 && value.creditLimitMinor <= 900_000_000_000))) return false;
+  if (!hasCustomer && (value.customerGroupId !== null || value.creditLimitMinor !== null)) return false;
+  return true;
+}
+/** Strict POST (create) and PATCH (correct) non-cash historical opening balance endpoints. */
+function isPartyV2OpeningWritePath(path: string): boolean {
+  return /^\/api\/v2\/parties\/[0-7][0-9A-HJKMNP-TV-Z]{25}\/opening$/.test(path);
+}
+function isPartyV2OpeningCreateBody(value: unknown): boolean {
+  if (!record(value)) return false;
+  const keys = ['role', 'direction', 'amountMinor', 'businessDate'];
+  return Object.keys(value).length === keys.length &&
+    keys.every(key => Object.prototype.hasOwnProperty.call(value, key)) &&
+    (value.role === 'CUSTOMER' || value.role === 'SUPPLIER' || value.role === 'VENDOR') &&
+    (value.direction === 'RECEIVABLE' || value.direction === 'PAYABLE') &&
+    typeof value.amountMinor === 'number' && Number.isSafeInteger(value.amountMinor) &&
+    value.amountMinor > 0 && value.amountMinor <= 900_000_000_000 &&
+    typeof value.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.businessDate);
+}
+function isPartyV2OpeningCorrectBody(value: unknown): boolean {
+  if (!record(value)) return false;
+  const keys = ['role', 'expectedVersion', 'direction', 'amountMinor', 'businessDate', 'reason'];
+  return Object.keys(value).length === keys.length &&
+    keys.every(key => Object.prototype.hasOwnProperty.call(value, key)) &&
+    (value.role === 'CUSTOMER' || value.role === 'SUPPLIER' || value.role === 'VENDOR') &&
+    typeof value.expectedVersion === 'number' && Number.isSafeInteger(value.expectedVersion) &&
+    value.expectedVersion > 0 && value.expectedVersion < Number.MAX_SAFE_INTEGER &&
+    (value.direction === 'RECEIVABLE' || value.direction === 'PAYABLE') &&
+    typeof value.amountMinor === 'number' && Number.isSafeInteger(value.amountMinor) &&
+    value.amountMinor > 0 && value.amountMinor <= 900_000_000_000 &&
+    typeof value.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.businessDate) &&
+    typeof value.reason === 'string' && value.reason.trim().length >= 1 && value.reason.trim().length <= 500;
+}
+/** Strict POST-only atomic party batch import endpoint. */
+function isPartyV2ImportPath(path: string): boolean {
+  return path === '/api/v2/parties/import';
+}
+function isPartyV2ImportBody(value: unknown): boolean {
+  if (!record(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === 'items' && Array.isArray(value.items) &&
+    value.items.length >= 1 && value.items.length <= 500;
+}
 function requestUrl(path: string): URL {
   const v1 = typeof path === 'string' && path.startsWith('/api/v1/') &&
     path.length > '/api/v1/'.length;
   const v2 = typeof path === 'string' &&
-    (isPartyV2Path(path) || isPartyV2CreatePath(path) || isPartyV2EditPath(path) || isPartyV2StatusPath(path));
+    (isPartyV2Path(path) || isPartyV2CreatePath(path) || isPartyV2EditPath(path) ||
+      isPartyV2StatusPath(path) || isPartyV2ProfilePath(path) ||
+      isPartyV2OpeningWritePath(path) || isPartyV2ImportPath(path));
   if ((!v1 && !v2) ||
       path.includes('#') || path.includes('\\') || invalidControls(path)) throw protocolError();
 
@@ -111,7 +189,8 @@ function requestUrl(path: string): URL {
         !(v1 ? url.pathname.startsWith('/api/v1/') &&
           url.pathname.length > '/api/v1/'.length
           : url.pathname === '/api/v2/parties' ||
-            /^\/api\/v2\/parties\/[0-7][0-9A-HJKMNP-TV-Z]{25}(?:\/(?:ledger|opening|status))?$/.test(url.pathname)))
+            url.pathname === '/api/v2/parties/import' ||
+            /^\/api\/v2\/parties\/[0-7][0-9A-HJKMNP-TV-Z]{25}(?:\/(?:ledger|opening|status|profile))?$/.test(url.pathname)))
       throw protocolError();
   } catch {
     throw protocolError();
@@ -161,6 +240,23 @@ export async function requestJson<T>(input: ApiRequest, decode: (raw: unknown) =
       (input.method !== 'POST' || !isPartyV2StatusBody(input.body) ||
         input.accessToken === undefined || input.operationId !== undefined))
     throw protocolError();
+  if (isPartyV2ProfilePath(input.path) &&
+      (input.method !== 'PATCH' || !isPartyV2ProfileBody(input.body) ||
+        input.accessToken === undefined || input.operationId !== undefined))
+    throw protocolError();
+  if (isPartyV2OpeningWritePath(input.path)) {
+    const validCreate =
+      input.method === 'POST' && input.accessToken !== undefined && input.operationId !== undefined &&
+      isPartyV2OpeningCreateBody(input.body);
+    const validCorrect =
+      input.method === 'PATCH' && input.accessToken !== undefined && input.operationId === undefined &&
+      isPartyV2OpeningCorrectBody(input.body);
+    if (!validCreate && !validCorrect) throw protocolError();
+  }
+  if (isPartyV2ImportPath(input.path) &&
+      (input.method !== 'POST' || !isPartyV2ImportBody(input.body) ||
+        input.accessToken === undefined || input.operationId === undefined))
+    throw protocolError();
   if (input.accessToken !== undefined &&
       (typeof input.accessToken !== 'string' || !input.accessToken || /\s/.test(input.accessToken))) throw protocolError();
   if (input.operationId !== undefined &&
@@ -197,13 +293,17 @@ export async function requestJson<T>(input: ApiRequest, decode: (raw: unknown) =
   }
 
   if (response.status === 204 && response.ok) {
-    // These V2 mutations promise a selected-role, versioned receipt, never
-    // void. An HTTP 204 cannot prove whether the write succeeded; don't let
-    // the caller treat undefined as a committed create/edit/status operation.
+    // Party V2 routes promise a selected-role, versioned receipt or JSON body,
+    // never void. An HTTP 204 cannot prove whether the write succeeded; don't
+    // let the caller treat undefined as a committed create/edit/status/opening/import.
     // Keep legacy V1 204 void endpoints (e.g., DELETE and logout) unchanged.
-    if (isPartyV2CreatePath(input.path) ||
+    if (isPartyV2Path(input.path) ||
+        isPartyV2CreatePath(input.path) ||
         isPartyV2EditPath(input.path) ||
-        isPartyV2StatusPath(input.path)) throw protocolError();
+        isPartyV2StatusPath(input.path) ||
+        isPartyV2ProfilePath(input.path) ||
+        isPartyV2OpeningWritePath(input.path) ||
+        isPartyV2ImportPath(input.path)) throw protocolError();
     return undefined as T;
   }
   const contentType = response.headers.get('content-type') ?? '';
