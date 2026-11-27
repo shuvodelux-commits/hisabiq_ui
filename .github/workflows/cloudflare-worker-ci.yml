@@ -58,10 +58,10 @@ jobs:
           npm ci --no-audit --no-fund
           npm run install:worker
 
-      - name: Worker TypeScript & workerd tests
+      - name: Worker TypeScript & workerd tests (with D20 coverage gate)
         run: |
           npm run typecheck:worker
-          npm run test:worker
+          npm run test:worker:coverage
 
       - name: Connected contract & shell unit tests
         run: |

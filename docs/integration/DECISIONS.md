@@ -397,3 +397,21 @@ The hybrid model, borrower fixed control, per-component gross openings, allocati
 5. **Testing and isolation replacement:** Real disposable PostgreSQL/RLS integration checks are replaced for Cloudflare backend work by isolated per-tenant Miniflare / `@cloudflare/vitest-pool-workers` tests covering `TenantDO` + Control D1, cross-tenant denial, single-transaction atomicity, concurrency, idempotency, and Playwright connected-mode E2E against `wrangler dev`.
 6. **Next gate:** Execute Phase 0 measurement spike (rows written per sale, PBKDF2 CPU ms per login, cold start) to validate Free-tier capacity before Phase 1 (MOD-000 foundation/auth). No production deployment, merge, or data migration is authorized by this decision record alone.
 
+---
+
+## D20 — Exhaustive Backend Business-Rule Testing & CI Coverage Gate (2026-11-26)
+
+**Status:** BINDING OWNER DIRECTIVE (2026-11-26). Applies to every existing and future Cloudflare Worker backend phase (`worker/src/**`).
+
+### Binding requirements
+1. **Zero untested endpoints or business rules:** Every HTTP route, `TenantDO` RPC method, domain validator, and SQLite/D1/R2 store operation MUST have executable `@cloudflare/vitest-plugin` (Miniflare `workerd`) tests covering:
+   - Happy-path multi-step business workflows and live frontend contract decoders (`worker/test/liveFrontendDecoders.mjs` + `tests/worker*Contract.test.ts`).
+   - Every validation rule and error code (`400`, `401`, `403`, `404`, `409`, `413`, `429`), strict unknown/missing/duplicate keys and query params, boundary/rounding/overflow values (`×100` poisha, `×1000` qty, `×10000` unit cost), invalid ULIDs, calendar dates, and SQL `LIKE` escaping.
+   - Complete RBAC permission matrices (allow + deny per permission, custom roles, PII/cost/role withholding, non-disclosing `403`s without existence oracles, step-up password confirmation & lockout, disabled users, refresh token reuse family revocation, suspended tenants).
+   - Multi-tenant physical isolation (`TenantDO`, Control D1, private R2 key prefix + metadata validation).
+   - Concurrency & durability (`expectedVersion` CAS conflicts, `Idempotency-Key` replay / payload mismatch / cross-endpoint collision, real mid-transaction `transactionSync` rollback leaving zero partial rows/sequences/journals, system-reserved/inactive/archived/in-use/last-owner guards).
+   - Double-entry accounting balance (`SUM(signed_amount_minor) = 0`), FIFO lot consumption & expiry classification, source-linked corrections/reversals, transactional audit logs, and feature/settings toggles tested ON and OFF.
+2. **CI-enforced coverage floor:** `worker/vitest.config.ts` enforces Istanbul coverage over `worker/src/**/*.ts` with hard minimum thresholds (**Statements ≥ 90%, Branches ≥ 85%, Functions ≥ 95%, Lines ≥ 90%**). `.github/workflows/cloudflare-worker-ci.yml` executes `npm run test:worker:coverage` as a required merge gate.
+3. **Rule enforcement:** Never lower thresholds to pass CI, never mock away `TenantDO`/D1/R2 business rules in backend integration tests, and always document the scenario-to-test matrix plus coverage table in each phase's evidence doc (`docs/integration/evidence/PHASE-*.md`).
+
+

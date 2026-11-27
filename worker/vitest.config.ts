@@ -27,5 +27,16 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     setupFiles: ['./test/apply-migrations.ts'],
+    coverage: {
+      provider: 'istanbul',
+      include: ['src/**/*.ts'],
+      reporter: ['text', 'text-summary', 'json-summary'],
+      thresholds: {
+        statements: 90,
+        branches: 85,
+        functions: 95,
+        lines: 90,
+      },
+    },
   },
 });
