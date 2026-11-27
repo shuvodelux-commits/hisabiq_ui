@@ -18,6 +18,7 @@
     "install:worker": "npm --prefix worker ci --no-audit --no-fund",
     "dev:worker": "wrangler dev --port 8787",
     "test:worker": "npm --prefix worker test",
+    "test:worker:coverage": "npm --prefix worker run test:coverage",
     "typecheck:worker": "npm --prefix worker run typecheck",
     "test:e2e:phase1b": "node scripts/phase1b-connected-cloudflare-e2e.cjs",
     "test:e2e:phase2b": "node scripts/phase2b-connected-settings-team-invoice-e2e.cjs",

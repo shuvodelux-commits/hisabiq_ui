@@ -31,3 +31,7 @@ dist-ssr
 
 # Ephemeral UI refinement worktrees, screenshots and auth state
 .claude/worktrees/
+
+# Coverage outputs
+coverage/
+worker/coverage/
