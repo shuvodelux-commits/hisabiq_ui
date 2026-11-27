@@ -3515,6 +3515,46 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedCustomerGroupsDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedPartiesWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedPartiesWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedPartyFormDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedPartyFormDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedPartyImportDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedPartyImportDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedPartyOpeningDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedPartyOpeningDialog"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedProductFormDialog.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -5266,6 +5306,7 @@
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/components/parties/PartyOpeningDialog.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Accounts.tsx",
       "src/pages/Finance.tsx",
@@ -5328,6 +5369,7 @@
       "src/components/parties/PartyPaymentDialog.tsx",
       "src/components/reports/premium/CashflowReport.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/IdentityChip.tsx",
       "src/magic-saas/components/saas/OrderDetailDialog.tsx",
@@ -5535,6 +5577,9 @@
       "src/settings/SettingsSqlBackup.tsx",
       "src/settings/magic/security/ActivityPage.tsx"
     ],
+    "Edit3": [
+      "src/integration/ConnectedPartiesWorkspace.tsx"
+    ],
     "Ellipsis": [
       "src/components/vendor/VendorTabs.tsx",
       "src/pages/VendorV2.tsx"
@@ -5655,6 +5700,9 @@
     ],
     "FlaskConical": [
       "src/components/reports/SalesProfitExperiment.tsx"
+    ],
+    "FolderCog": [
+      "src/integration/ConnectedPartiesWorkspace.tsx"
     ],
     "Gauge": [
       "src/magic-saas/pages/saas/customers/Businesses.tsx"
@@ -5782,6 +5830,7 @@
       "src/components/brand/ApplicationsSection.tsx",
       "src/components/layout/CashSessionDialog.tsx",
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/magic-saas/components/saas/ops/TicketThread.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
@@ -5939,6 +5988,7 @@
       "src/components/products/ProductSettings.tsx",
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
@@ -6009,6 +6059,8 @@
       "src/components/vendor/VendorTabs.tsx",
       "src/components/vendor/VendorV2Cart.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
@@ -6050,6 +6102,7 @@
       "src/components/accounts/ChartOfAccountsView.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/products/ProductSettings.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Products.tsx"
@@ -6114,6 +6167,7 @@
       "src/components/finance/CashSessionDetailsDialog.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/purchases/ConnectedPurchaseDraftsPanel.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Finance.tsx",
@@ -6165,6 +6219,7 @@
       "src/components/brand/PrimitivesSection.tsx",
       "src/components/pos/InstallmentAdjustmentDialog.tsx",
       "src/components/pos/InstallmentBreakdownDialog.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/pages/Accounts.tsx"
     ],
     "ScanLine": [
@@ -6197,6 +6252,7 @@
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/components/vendor/VendorDirectory.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/GlobalSearch.tsx",
@@ -6252,6 +6308,7 @@
       "src/settings/TenantSettingsPage.tsx"
     ],
     "ShieldAlert": [
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
     "ShieldCheck": [
@@ -6366,6 +6423,7 @@
       "src/components/vendor/VendorV2Cart.tsx",
       "src/deletion/SourceDeleteAction.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
+      "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/magic-saas/pages/saas/admin/Team.tsx",
       "src/pages/AuditLedger.tsx",
@@ -6399,6 +6457,8 @@
       "src/components/layout/CashSessionDialog.tsx"
     ],
     "Upload": [
+      "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedPartyImportDialog.tsx",
       "src/integration/ConnectedProductImportDialog.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/pages/Parties.tsx",
@@ -6413,6 +6473,7 @@
       "src/components/layout/TopBar.tsx"
     ],
     "UserCheck": [
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/Team.tsx",
       "src/magic-saas/pages/saas/ops/DataRequests.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
@@ -6430,6 +6491,8 @@
     "Users": [
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
+      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
       "src/saas/SaasShell.tsx",
       "src/settings/AccountSecuritySettings.tsx",
@@ -6492,6 +6555,7 @@
       "src/components/reports/ReportToolbar.tsx",
       "src/components/transactions/TransactionCartEditor.tsx",
       "src/components/vendor/VendorDirectory.tsx",
+      "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
