@@ -73,6 +73,34 @@ import {
   type InventoryStockRowDto,
   type InventoryStoreContext,
 } from './inventoryStore.ts';
+import type { PermissionCode } from '../domain/permissions.ts';
+import {
+  correctHistoricalPartyOpeningTx,
+  createCustomerGroupTx,
+  createHistoricalPartyOpeningTx,
+  createTradingPartyV2Tx,
+  deleteCustomerGroupTx,
+  editTradingPartyNamePhoneV2Tx,
+  editTradingPartyProfileV2Tx,
+  getTradingPartyDetail,
+  importTradingPartiesBatchTx,
+  listCustomerGroups,
+  listTradingParties,
+  readHistoricalPartyOpening,
+  readPartySetupView,
+  readTradingPartyLedger,
+  renameCustomerGroupTx,
+  setTradingPartyStatusV2Tx,
+  type CustomerGroupDto,
+  type HistoricalPartyOpeningDto,
+  type PartyImportReceiptDto,
+  type PartySetupDto,
+  type PartyStoreContext,
+  type PartyV2MutationReceiptDto,
+  type TradingLedgerDto,
+  type TradingPartyDto,
+  type TradingPartyListResult,
+} from './partyStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -2694,6 +2722,243 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         operationId,
         body,
       );
+    });
+  }
+
+  // --- Phase 4A: Parties V2, Customer Groups, Historical Openings & Role-Isolated Ledgers ---
+
+  private partyCtx(): PartyStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+    };
+  }
+
+  private getActorPermissionSet(actorId: string): ReadonlySet<PermissionCode> {
+    return this.getActorAuthority(actorId).permissions as ReadonlySet<PermissionCode>;
+  }
+
+  async getPartySetup(tenantId: string, actorId: string): Promise<RpcResult<PartySetupDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPartySetupView(this.partyCtx(), perms);
+    });
+  }
+
+  async listCustomerGroups(tenantId: string, actorId: string): Promise<RpcResult<CustomerGroupDto[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listCustomerGroups(this.partyCtx(), perms);
+    });
+  }
+
+  async createCustomerGroup(
+    tenantId: string,
+    actorId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CustomerGroupDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const keys = Object.keys(body);
+      if (keys.length !== 1 || keys[0] !== 'name') {
+        throw new DomainError('VALIDATION_ERROR', 'Customer group create body must contain only name', 400);
+      }
+      const perms = this.getActorPermissionSet(actorId);
+      return createCustomerGroupTx(this.partyCtx(), actorId, perms, body.name);
+    });
+  }
+
+  async renameCustomerGroup(
+    tenantId: string,
+    actorId: string,
+    groupId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CustomerGroupDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const keys = Object.keys(body);
+      const hasExpected = Object.prototype.hasOwnProperty.call(body, 'expectedVersion');
+      const hasVersion = Object.prototype.hasOwnProperty.call(body, 'version');
+      if (
+        keys.length !== 2 ||
+        !Object.prototype.hasOwnProperty.call(body, 'name') ||
+        (hasExpected && hasVersion) ||
+        (!hasExpected && !hasVersion)
+      ) {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          'Customer group rename body must contain name and expectedVersion (or version)',
+          400,
+        );
+      }
+      const perms = this.getActorPermissionSet(actorId);
+      return renameCustomerGroupTx(
+        this.partyCtx(),
+        actorId,
+        perms,
+        groupId,
+        body.name,
+        hasExpected ? body.expectedVersion : body.version,
+      );
+    });
+  }
+
+  async deleteCustomerGroup(
+    tenantId: string,
+    actorId: string,
+    groupId: string,
+  ): Promise<RpcResult<{ deleted: true; id: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return deleteCustomerGroupTx(this.partyCtx(), actorId, perms, groupId);
+    });
+  }
+
+  async listTradingParties(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<TradingPartyListResult>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listTradingParties(this.partyCtx(), perms, new URLSearchParams(queryString));
+    });
+  }
+
+  async getTradingPartyDetail(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    role: string | null,
+  ): Promise<RpcResult<TradingPartyDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return getTradingPartyDetail(this.partyCtx(), perms, partyId, role);
+    });
+  }
+
+  async createTradingPartyV2(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PartyV2MutationReceiptDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createTradingPartyV2Tx(this.partyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async editTradingPartyNamePhoneV2(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PartyV2MutationReceiptDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return editTradingPartyNamePhoneV2Tx(this.partyCtx(), actorId, perms, partyId, body);
+    });
+  }
+
+  async editTradingPartyProfileV2(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<TradingPartyDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return editTradingPartyProfileV2Tx(this.partyCtx(), actorId, perms, partyId, body);
+    });
+  }
+
+  async setTradingPartyStatusV2(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PartyV2MutationReceiptDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return setTradingPartyStatusV2Tx(this.partyCtx(), actorId, perms, partyId, body);
+    });
+  }
+
+  async readHistoricalPartyOpening(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    role: string | null,
+  ): Promise<RpcResult<HistoricalPartyOpeningDto | null>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readHistoricalPartyOpening(this.partyCtx(), perms, partyId, role);
+    });
+  }
+
+  async createHistoricalPartyOpening(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<HistoricalPartyOpeningDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createHistoricalPartyOpeningTx(this.partyCtx(), actorId, perms, partyId, operationId, body);
+    });
+  }
+
+  async correctHistoricalPartyOpening(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<HistoricalPartyOpeningDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return correctHistoricalPartyOpeningTx(this.partyCtx(), actorId, perms, partyId, body);
+    });
+  }
+
+  async readTradingPartyLedger(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+    queryString: string,
+  ): Promise<RpcResult<TradingLedgerDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readTradingPartyLedger(this.partyCtx(), perms, partyId, new URLSearchParams(queryString));
+    });
+  }
+
+  async importTradingPartiesBatch(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PartyImportReceiptDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return importTradingPartiesBatchTx(this.partyCtx(), actorId, perms, operationId, body);
     });
   }
 }

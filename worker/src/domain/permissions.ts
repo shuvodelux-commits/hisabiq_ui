@@ -173,6 +173,7 @@ export const DEFAULT_GL_ACCOUNTS: readonly DefaultGlAccount[] = [
   { code: 'AP', name: 'Accounts Payable (Suppliers)', kind: 'LIABILITY', normalSide: 'CREDIT' },
   { code: 'CUSTOMER_ADVANCE', name: 'Customer Deposits & Advances', kind: 'LIABILITY', normalSide: 'CREDIT' },
   { code: 'VENDOR_PAYABLE', name: 'Consignment Vendor Payable', kind: 'LIABILITY', normalSide: 'CREDIT' },
+  { code: 'LENDER_LOAN_PAYABLE', name: 'Lender Loan Payable', kind: 'LIABILITY', normalSide: 'CREDIT' },
   { code: 'EXPENSE_PAYABLE', name: 'Unpaid Expense Payable', kind: 'LIABILITY', normalSide: 'CREDIT' },
   { code: 'OPENING_EQUITY', name: 'Opening Balance Equity', kind: 'EQUITY', normalSide: 'CREDIT' },
   { code: 'OWNER_CAPITAL', name: 'Owner Capital', kind: 'EQUITY', normalSide: 'CREDIT' },
