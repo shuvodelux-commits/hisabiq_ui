@@ -58,7 +58,13 @@ function balanceDescription(role: CounterRole, party: TradingParty): string {
     : 'Supplier advance / সরবরাহকারীর অগ্রিম';
 }
 
-export function ConnectedCounterReadWorkspace() {
+export function ConnectedCounterReadWorkspace({
+  onPaymentPosted,
+  refreshTrigger = 0,
+}: {
+  onPaymentPosted?: () => void;
+  refreshTrigger?: number;
+} = {}) {
   const { mode, snapshot } = useSession();
   const { text } = useUiCopy();
   const [role, setRole] = useState<CounterRole>('CUSTOMER');
@@ -92,7 +98,7 @@ export function ConnectedCounterReadWorkspace() {
   const scope = useMemo(() =>
     mode === 'connected' && snapshot.status === 'authenticated'
       ? Symbol('connected-counter-server-scope') : null,
-    [mode, snapshot, reload],
+    [mode, snapshot, reload, refreshTrigger],
   );
   const query = search.trim().slice(0, 120);
   const key = role + ':' + query;
@@ -178,6 +184,7 @@ export function ConnectedCounterReadWorkspace() {
     setChoice(null);
     setAccountChoice(null);
     setReload(value => value + 1); // real GETs, no optimistic preview balance
+    onPaymentPosted?.();
   };
   const actions = [
     { id: 'CUSTOMER', label: text('Customer Receive', 'ক্রেতার টাকা নিন'), enabled: true },

@@ -1,25 +1,29 @@
 import { useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon, Users } from 'lucide-react';
+import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
+import { CashSessionDialog } from '../components/layout/CashSessionDialog';
 import { PageBoundary } from '../components/layout/PageBoundary';
 import { Button } from '../components/Button';
 import { TenantSettingsProvider, useTenantSettings } from '../settings/TenantSettingsProvider';
 import { UserPreferencesProvider } from '../contexts/UserPreferencesContext';
+import { CashSessionProvider } from '../contexts/CashSessionContext';
 import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
 import { ConnectedSettingsWorkspace } from './ConnectedSettingsWorkspace.tsx';
 import { ConnectedProductsWorkspace } from './ConnectedProductsWorkspace.tsx';
 import { ConnectedPartiesWorkspace } from './ConnectedPartiesWorkspace.tsx';
+import { ConnectedFinanceWorkspace } from './ConnectedFinanceWorkspace.tsx';
 import { hasAnyPartiesAccess } from './party-writes.ts';
+import { hasAnyMoneyAccess } from './money-writes.ts';
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–4B):
- * Mounts the real HisabIQ Sidebar + TopBar once authenticated in connected mode.
+ * Progressive ConnectedAppShell (D19 / Phases 1B–4D):
+ * Mounts the real HisabIQ Sidebar + TopBar + live CashSessionProvider once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
- * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or CashSessionStore).
+ * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or preview CashSessionStore).
  */
 export function ConnectedAppShell() {
   const { mode, snapshot } = useSession();
@@ -45,7 +49,9 @@ export function ConnectedAppShell() {
   return (
     <TenantSettingsProvider pollAuthority={pathname.startsWith('/app/settings')}>
       <UserPreferencesProvider>
-        <ConnectedShellFrame />
+        <CashSessionProvider>
+          <ConnectedShellFrame />
+        </CashSessionProvider>
       </UserPreferencesProvider>
     </TenantSettingsProvider>
   );
@@ -104,6 +110,10 @@ function ConnectedShellFrame() {
               <ConnectedProductsWorkspace />
             ) : moduleInfo.id === 'parties' ? (
               <ConnectedPartiesWorkspace />
+            ) : moduleInfo.id === 'finance' || moduleInfo.id === 'counter' || moduleInfo.id === 'accounts' ? (
+              <ConnectedFinanceWorkspace
+                initialSection={moduleInfo.id === 'counter' ? 'counter' : 'accounts'}
+              />
             ) : (
               <ConnectedPendingModulePanel
                 label={moduleInfo.label}
@@ -113,6 +123,7 @@ function ConnectedShellFrame() {
             )}
           </PageBoundary>
         </main>
+        <CashSessionDialog />
       </div>
     </div>
   );
@@ -145,6 +156,7 @@ function ConnectedDashboardOverview() {
   const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
   const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
   const canOpenParties = hasAnyPartiesAccess(snapshot.permissions);
+  const canOpenFinance = hasAnyMoneyAccess(snapshot.permissions);
 
   return (
     <section
@@ -164,7 +176,7 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          {(canOpenProducts || canOpenParties || canOpenSettings) && (
+          {(canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
             <div className="flex flex-wrap items-center gap-2">
               {canOpenProducts && (
                 <Button
@@ -187,6 +199,18 @@ function ConnectedDashboardOverview() {
                 >
                   <Users className="size-4" aria-hidden="true" />
                   {text('Parties & Ledgers', 'পার্টি ও লেজার')}
+                </Button>
+              )}
+              {canOpenFinance && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/finance')}
+                >
+                  <Wallet className="size-4" aria-hidden="true" />
+                  {text('Finance & Counter', 'ফাইন্যান্স ও কাউন্টার')}
                 </Button>
               )}
               {canOpenSettings && (

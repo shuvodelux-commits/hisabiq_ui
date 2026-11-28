@@ -1,6 +1,6 @@
 import './settings/navigationGuard';
 import './recovery/adapters';
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { PageBoundary } from './components/layout/PageBoundary';
 import { MagicSaasEntry } from './magic-saas/MagicSaasEntry';
 
@@ -110,7 +110,7 @@ export function App() {
           <Route path="settings" element={<MagicPlatformSettings />} />
           <Route path="*" element={<Navigate to="/saas/home" replace />} />
         </Route>
-        <Route path="/app" element={integrationMode === 'connected' ? <PageBoundary><ConnectedAppShell /></PageBoundary> : <ConnectedWorkspaceGate><AppShell /></ConnectedWorkspaceGate>}>
+        <Route path="/app" element={integrationMode === 'connected' ? <Suspense fallback={null}><ConnectedAppShell /></Suspense> : <ConnectedWorkspaceGate><AppShell /></ConnectedWorkspaceGate>}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="subscription" element={<TenantSubscription />} /><Route path="support" element={<TenantSupport />} /><Route path="support/:id" element={<TenantSupport detail />} />
           <Route path="settings" element={<TenantSettingsPage />} />

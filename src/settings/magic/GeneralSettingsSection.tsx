@@ -14,6 +14,7 @@ import { useSession } from '../../integration/SessionProvider.tsx';
 import { updateBusinessProfile } from '../../integration/settings-team.ts';
 import { ApiError } from '../../integration/errors.ts';
 import { saveCashEnabled } from '../../services/cashSessionApi.ts';
+import { useOptionalCashSession } from '../../contexts/CashSessionContext';
 import type { SettingsSection } from './settingsSections';
 
 type Value = string | number | boolean;
@@ -51,6 +52,7 @@ export function GeneralSettingsSection({
   const {state:tenant,currentAuthority,save}=useTenantSettings();
   const {text}=useUiCopy();
   const {mode, snapshot, store}=useSession();
+  const cashSession = useOptionalCashSession();
   const [cashFeedback,setCashFeedback]=useState('');
   const [cashSaving, setCashSaving] = useState(false);
   const [cashNeedsReview, setCashNeedsReview] = useState(false);
@@ -228,6 +230,7 @@ export function GeneralSettingsSection({
       if (!bridge.server.acceptWrite({
         ...verified, values: {...verified.values, ...confirmed.values},
       })) return;
+      void cashSession?.refresh().catch(() => undefined);
       setCashFeedback(text(
         'Cash session setting confirmed by the server.',
         'ক্যাশ সেশন সেটিং সার্ভার থেকে নিশ্চিত হয়েছে।',

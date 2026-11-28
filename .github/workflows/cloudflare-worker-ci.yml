@@ -10,16 +10,21 @@ on:
       - 'src/settings/**'
       - 'src/features/auth/**'
       - 'src/components/layout/**'
+      - 'src/components/finance/**'
+      - 'src/contexts/CashSessionContext.tsx'
+      - 'src/services/cashSessionApi.ts'
       - 'src/navigation/**'
       - 'src/App.tsx'
       - 'scripts/phase1b-connected-cloudflare-e2e.cjs'
       - 'scripts/phase2b-connected-settings-team-invoice-e2e.cjs'
       - 'scripts/phase3b-connected-products-inventory-e2e.cjs'
       - 'scripts/phase4b-connected-parties-ledgers-e2e.cjs'
+      - 'scripts/phase4d-connected-money-cash-counter-e2e.cjs'
       - 'tests/phase1bConnectedAppShell.test.ts'
       - 'tests/phase2bConnectedSettingsTeamInvoice.test.ts'
       - 'tests/phase3bConnectedProducts.test.ts'
       - 'tests/phase4bConnectedParties.test.ts'
+      - 'tests/phase4dConnectedMoneyCashCounter.test.ts'
       - 'tests/workerAuthContract.test.ts'
       - 'tests/workerPhase2Contract.test.ts'
       - 'tests/workerPhase3Contract.test.ts'
@@ -68,17 +73,18 @@ jobs:
 
       - name: Connected contract & shell unit tests
         run: |
-          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts
+          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts tests/phase4dConnectedMoneyCashCounter.test.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B + 3B + 4B)
+      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B + 3B + 4B + 4D)
         run: |
           npm run test:e2e:phase1b
           npm run test:e2e:phase2b
           npm run test:e2e:phase3b
           npm run test:e2e:phase4b
+          npm run test:e2e:phase4d
 
       - name: Worker bundle dry-run
         run: |
