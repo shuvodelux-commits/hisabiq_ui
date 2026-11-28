@@ -58,8 +58,8 @@ test('Phase 4D moduleRegistry marks /app/finance, /app/counter, and /app/account
   assert.equal(resolveConnectedModule('/app/finance').status, 'live');
   assert.equal(resolveConnectedModule('/app/counter').status, 'live');
   assert.equal(resolveConnectedModule('/app/accounts').status, 'live');
-  assert.equal(resolveConnectedModule('/app/pos').status, 'pending');
-  assert.equal(resolveConnectedModule('/app/sales').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/pos').status, 'live');
+  assert.equal(resolveConnectedModule('/app/sales').status, 'live');
   assert.equal(resolveConnectedModule('/app/purchases').status, 'pending');
   assert.equal(resolveConnectedModule('/app/expenses').status, 'pending');
 });

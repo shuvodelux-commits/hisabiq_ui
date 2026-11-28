@@ -332,9 +332,11 @@ test('moduleRegistry classifies live vs pending routes accurately', () => {
   assert.equal(resolveConnectedModule('/app/dashboard').status, 'live');
   assert.equal(resolveConnectedModule('/app/settings/business').status, 'live');
   assert.equal(resolveConnectedModule('/app/settings/team').status, 'live');
-  assert.equal(resolveConnectedModule('/app/pos').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/pos').status, 'live');
+  assert.equal(resolveConnectedModule('/app/sales').status, 'live');
   assert.equal(resolveConnectedModule('/app/products').status, 'live');
   assert.equal(resolveConnectedModule('/app/purchases').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/expenses').status, 'pending');
   assert.equal(resolveConnectedModule('/app/finance').status, 'live');
   assert.equal(resolveConnectedModule('/app/unknown-route').status, 'pending');
 });
