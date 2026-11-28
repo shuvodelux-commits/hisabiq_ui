@@ -100,3 +100,96 @@ export declare function decodePurchaseSupplierList(raw: unknown): {
   page: { nextCursor: string | null; hasMore: boolean };
   summary: Record<string, number | null>;
 };
+export declare function decodeMoneyAccountList(raw: unknown): {
+  accounts: Array<{
+    id: string;
+    name: string;
+    type: 'CASH' | 'BANK' | 'MFS' | 'LOAN';
+    holderName: string | null;
+    reference: string | null;
+    isDrawer: boolean;
+    status: 'ACTIVE' | 'INACTIVE';
+    balanceMinor: number;
+    openingAmountMinor: number | null;
+    openingDate: string | null;
+    version: number;
+  }>;
+  totalCashMinor: number;
+  totalBankMinor: number;
+  totalMfsMinor: number;
+  totalLoanMinor: number;
+};
+export declare function decodeMoneyAccountStatement(raw: unknown): {
+  accountId: string;
+  accountName: string;
+  type: 'CASH' | 'BANK' | 'MFS' | 'LOAN';
+  openingBalanceMinor: number;
+  closingBalanceMinor: number;
+  totalInMinor: number;
+  totalOutMinor: number;
+  rows: Array<{
+    journalLineId: string;
+    businessDate: string;
+    createdAt: string;
+    sourceType: string;
+    sourceNumber: string;
+    sourceId: string | null;
+    description: string;
+    reference: string;
+    amountMinor: number;
+    debitMinor: number;
+    creditMinor: number;
+    runningBalanceMinor: number;
+  }>;
+  page: { nextCursor: string | null; hasMore: boolean };
+};
+export declare function recordVerifiedMoneyTransfer(
+  accessToken: string,
+  draft: Record<string, unknown>,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<Record<string, unknown>>;
+export declare function recordSingleAccountCounterSettlement(
+  accessToken: string,
+  draft: Record<string, unknown>,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<{ kind: 'CUSTOMER_RECEIPT' | 'SUPPLIER_PAYMENT'; data: Record<string, unknown> }>;
+export declare function fetchCashDay(accessToken: string, signal?: AbortSignal): Promise<Record<string, unknown>>;
+export declare function fetchCashHistory(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<{ rows: Array<Record<string, unknown>>; page: { nextCursor: string | null; hasMore: boolean } }>;
+export declare function fetchCashAccounts(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<Array<Record<string, unknown>>>;
+export declare function startCashDay(
+  accessToken: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>>;
+export declare function closeCashDay(
+  accessToken: string,
+  sessionId: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>>;
+export declare function reopenCashDay(
+  accessToken: string,
+  sessionId: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>>;
+export declare function resolveConnectedCashSessionEligibility(
+  reader: {
+    getSnapshot(): Record<string, unknown>;
+    subscribe(listener: () => void): () => void;
+    revalidateAccess(): Promise<void>;
+  },
+  accountId: string,
+  businessDate?: string,
+  signal?: AbortSignal,
+  timeoutMs?: number,
+): Promise<{ mode: 'OPEN' | 'OFF' | 'NON_DRAWER'; sessionId: string | null; businessDate: string }>;
+

@@ -101,6 +101,38 @@ import {
   type TradingPartyDto,
   type TradingPartyListResult,
 } from './partyStore.ts';
+import {
+  closeCashDayTx,
+  createMoneyAccountTx,
+  createMoneyMovementTx,
+  getCashDayStatus,
+  listCustomerPayments,
+  listDailyCashHistory,
+  listMoneyAccounts,
+  listMoneyMovements,
+  listSupplierPayments,
+  patchMoneyAccountTx,
+  readMoneyAccountStatement,
+  recordCustomerPaymentTx,
+  recordSupplierPaymentTx,
+  reopenCashDayTx,
+  startCashDayTx,
+  voidCustomerPaymentTx,
+  voidSupplierPaymentTx,
+  type CashDaySessionDto,
+  type CashDayStatusDto,
+  type CustomerPaymentDto,
+  type CustomerPaymentListDto,
+  type DailyCashHistoryDto,
+  type MoneyAccountDto,
+  type MoneyAccountListDto,
+  type MoneyAccountStatementDto,
+  type MoneyMovementListDto,
+  type MoneyStoreContext,
+  type PostedMoneyTransferDto,
+  type SupplierPaymentDto,
+  type SupplierPaymentListDto,
+} from './moneyStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -451,9 +483,11 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         } else {
           defaultCashAccountId = generateUlid();
           sql.exec(
-            `INSERT INTO money_accounts (id, code, name, type, gl_account_code, is_default, status, created_at)
-             VALUES (?, 'CASH:MAIN', 'Main Cash', 'CASH', 'CASH:MAIN', 1, 'ACTIVE', ?)`,
+            `INSERT INTO money_accounts (
+               id, code, name, name_norm, type, gl_account_code, is_default, is_drawer, status, version, created_at, updated_at
+             ) VALUES (?, 'CASH:MAIN', 'Main Cash', 'main cash', 'CASH', 'CASH:MAIN', 1, 1, 'ACTIVE', 1, ?, ?)`,
             defaultCashAccountId,
+            nowIso,
             nowIso,
           );
         }
@@ -575,7 +609,7 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       const rolesCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM roles').one().c;
       const cashRow = sql
         .exec<{ id: string }>(
-          "SELECT id FROM money_accounts WHERE type = 'CASH' AND is_default = 1 AND status = 'ACTIVE' LIMIT 1",
+          "SELECT id FROM money_accounts WHERE type = 'CASH' AND status = 'ACTIVE' ORDER BY is_drawer DESC, is_default DESC, id ASC LIMIT 1",
         )
         .toArray();
 
@@ -1434,6 +1468,18 @@ export class TenantDO extends DurableObject<WorkerEnv> {
 
       const nowIso = new Date().toISOString();
       this.ctx.storage.transactionSync(() => {
+        if (descriptor.key === 'cash_session_enabled' && valueRaw === 'off') {
+          const openSession = this.ctx.storage.sql
+            .exec<{ id: string }>("SELECT id FROM cash_sessions WHERE status = 'OPEN' LIMIT 1")
+            .toArray()[0];
+          if (openSession) {
+            throw new DomainError(
+              'CASH_SESSION_OPEN',
+              'Close the open cash session before disabling daily cash session tracking',
+              409,
+            );
+          }
+        }
         this.ctx.storage.sql.exec(
           `INSERT INTO business_settings (key, value_json, updated_at)
            VALUES (?, ?, ?)
@@ -2959,6 +3005,240 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return importTradingPartiesBatchTx(this.partyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  // --- Phase 4C: Money Accounts, Statements, Cash Sessions (MOD-005), Contra Transfers & Counter Payments (MOD-006) ---
+
+  private moneyCtx(): MoneyStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) => {
+        this.ctx.storage.sql.exec(
+          `INSERT INTO audit_events (id, event_type, source_id, actor_id, payload_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          generateUlid(),
+          eventType,
+          sourceId,
+          actorId,
+          JSON.stringify(payload),
+          nowIso,
+        );
+      },
+    };
+  }
+
+  async listMoneyAccounts(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<MoneyAccountListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listMoneyAccounts(this.moneyCtx(), perms, queryString);
+    });
+  }
+
+  async createMoneyAccount(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<MoneyAccountDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createMoneyAccountTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async patchMoneyAccount(
+    tenantId: string,
+    actorId: string,
+    accountId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<MoneyAccountDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return patchMoneyAccountTx(this.moneyCtx(), actorId, perms, accountId, body);
+    });
+  }
+
+  async readMoneyAccountStatement(
+    tenantId: string,
+    actorId: string,
+    accountId: string,
+    queryString: string,
+  ): Promise<RpcResult<MoneyAccountStatementDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readMoneyAccountStatement(this.moneyCtx(), perms, accountId, queryString);
+    });
+  }
+
+  async getCashDayStatus(tenantId: string, actorId: string): Promise<RpcResult<CashDayStatusDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return getCashDayStatus(this.moneyCtx(), perms);
+    });
+  }
+
+  async listDailyCashHistory(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<DailyCashHistoryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listDailyCashHistory(this.moneyCtx(), perms, queryString);
+    });
+  }
+
+  async startCashDay(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CashDaySessionDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return startCashDayTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async closeCashDay(
+    tenantId: string,
+    actorId: string,
+    sessionId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CashDaySessionDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return closeCashDayTx(this.moneyCtx(), actorId, perms, sessionId, operationId, body);
+    });
+  }
+
+  async reopenCashDay(
+    tenantId: string,
+    actorId: string,
+    sessionId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CashDaySessionDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return reopenCashDayTx(this.moneyCtx(), actorId, perms, sessionId, operationId, body);
+    });
+  }
+
+  async listMoneyMovements(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<MoneyMovementListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listMoneyMovements(this.moneyCtx(), perms, queryString);
+    });
+  }
+
+  async createMoneyMovement(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PostedMoneyTransferDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createMoneyMovementTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async listCustomerPayments(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<CustomerPaymentListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listCustomerPayments(this.moneyCtx(), perms, queryString);
+    });
+  }
+
+  async recordCustomerPayment(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CustomerPaymentDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return recordCustomerPaymentTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async voidCustomerPayment(
+    tenantId: string,
+    actorId: string,
+    paymentId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<CustomerPaymentDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return voidCustomerPaymentTx(this.moneyCtx(), actorId, perms, paymentId, body);
+    });
+  }
+
+  async listSupplierPayments(
+    tenantId: string,
+    actorId: string,
+    queryString: string,
+  ): Promise<RpcResult<SupplierPaymentListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listSupplierPayments(this.moneyCtx(), perms, queryString);
+    });
+  }
+
+  async recordSupplierPayment(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SupplierPaymentDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return recordSupplierPaymentTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async voidSupplierPayment(
+    tenantId: string,
+    actorId: string,
+    paymentId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SupplierPaymentDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return voidSupplierPaymentTx(this.moneyCtx(), actorId, perms, paymentId, body);
     });
   }
 }
