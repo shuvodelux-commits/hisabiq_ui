@@ -13,6 +13,7 @@ import { createInventoryRoutes } from './inventory/routes.ts';
 import { createPartyRoutes } from './parties/routes.ts';
 import { createMoneyRoutes } from './money/routes.ts';
 import { createSalesRoutes } from './sales/routes.ts';
+import { createPurchasesRoutes } from './purchases/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
@@ -38,6 +39,7 @@ app.route('/', createInventoryRoutes());
 app.route('/', createPartyRoutes());
 app.route('/', createMoneyRoutes());
 app.route('/', createSalesRoutes());
+app.route('/', createPurchasesRoutes());
 
 app.all('/api/*', (c) =>
   c.json(buildErrorEnvelope('NOT_FOUND', `API endpoint not found: ${c.req.path}`), 404),

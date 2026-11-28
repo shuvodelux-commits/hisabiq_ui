@@ -43,5 +43,9 @@ export {
 export { decodeSavedSaleDraft, decodeSaleDraftDetail } from '../../src/integration/sale-draft-writes.ts';
 export { decodeSalesInvoices } from '../../src/integration/sales-invoices.ts';
 export { decodeSalesInvoiceDetail } from '../../src/integration/sales-invoice-detail.ts';
-export { decodeReturnableSale } from '../../src/integration/returns.ts';
+export { decodeReturnableSale, decodeReturnablePurchase } from '../../src/integration/returns.ts';
 export { decodeSalesReturnHistory } from '../../src/integration/sales-return-history.ts';
+export { decodePurchaseList, decodePurchase } from '../../src/integration/purchases.ts';
+export { decodePurchaseDraft, decodePurchaseDraftList } from '../../src/integration/purchase-drafts.ts';
+export { decodePurchaseReturnHistory } from '../../src/integration/purchase-return-history.ts';
+export { decodeSupplierPaymentEnvelope, decodeSupplierPaymentList } from '../../src/integration/money-writes.ts';

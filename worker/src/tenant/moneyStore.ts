@@ -2551,13 +2551,38 @@ export async function recordSupplierPaymentTx(
     const replay = readIdempotencyHit<SupplierPaymentDto>(ctx.sql, scopedKey, reqHash);
     if (replay) return replay;
 
-    if (input.purchaseId !== null) {
-      // Fail closed on explicit purchaseId target until Phase 5 adds the purchases ledger (P1-6)
-      throw new DomainError('NOT_FOUND', `Referenced purchase ${input.purchaseId} not found`, 404);
-    }
-
     const supplier = assertActivePartyWithRole(ctx.sql, input.supplierPartyId, 'SUPPLIER');
     const account = resolveMoneyAccountByCode(ctx.sql, permissions, input.accountParsed, 'accountCode');
+
+    // Validate optional target purchaseId belonging to this supplier
+    let targetPurchase: { id: string; number: string; due_minor: number } | null = null;
+    if (input.purchaseId !== null) {
+      const pRow = ctx.sql
+        .exec<{ id: string; number: string; supplier_party_id: string; status: string; due_minor: number }>(
+          'SELECT id, number, supplier_party_id, status, due_minor FROM purchases WHERE id = ? LIMIT 1',
+          input.purchaseId,
+        )
+        .toArray()[0];
+      if (!pRow) {
+        throw new DomainError('NOT_FOUND', `Referenced purchase ${input.purchaseId} not found`, 404);
+      }
+      if (pRow.supplier_party_id !== supplier.id) {
+        throw new DomainError('VALIDATION_ERROR', 'Referenced purchase does not belong to this supplier', 400, {
+          field: 'purchaseId',
+        });
+      }
+      if (pRow.status !== 'POSTED') {
+        throw new DomainError('PURCHASE_VOIDED', 'Cannot allocate payment to a voided purchase', 409, {
+          field: 'purchaseId',
+        });
+      }
+      if (pRow.due_minor <= 0) {
+        throw new DomainError('ALREADY_PAID', 'Referenced purchase has no remaining due balance', 409, {
+          field: 'purchaseId',
+        });
+      }
+      targetPurchase = { id: pRow.id, number: pRow.number, due_minor: pRow.due_minor };
+    }
 
     const businessDate = input.businessDate ?? readTenantBusinessDate(ctx.sql);
     assertCashDrawerEligibilityTx(ctx.sql, account, businessDate);
@@ -2577,6 +2602,27 @@ export async function recordSupplierPaymentTx(
     const paymentId = generateUlid();
     const paymentNumber = nextSequence(ctx.sql, 'pay_seq', 'PAY');
     const wireCode = canonicalWireAccountCode(account.id, account.type);
+
+    const allocations: SupplierPaymentAllocationDto[] = [];
+    if (targetPurchase) {
+      const allocMinor = Math.min(input.amountMinor, targetPurchase.due_minor);
+      if (allocMinor > 0) {
+        ctx.sql.exec(
+          `UPDATE purchases
+           SET paid_minor = paid_minor + ?, due_minor = MAX(0, due_minor - ?), updated_at = ?
+           WHERE id = ?`,
+          allocMinor,
+          allocMinor,
+          nowIso,
+          targetPurchase.id,
+        );
+        allocations.push({
+          purchaseId: targetPurchase.id,
+          purchaseNumber: targetPurchase.number,
+          amountMinor: allocMinor,
+        });
+      }
+    }
 
     const lines: JournalLineSpec[] = [
       { accountCode: account.gl_account_code, amountSignedMinor: -input.amountMinor },
@@ -2614,9 +2660,9 @@ export async function recordSupplierPaymentTx(
     ctx.sql.exec(
       `INSERT INTO supplier_payments (
          id, number, supplier_party_id, account_id, account_code, amount_minor, outstanding_after_minor,
-         business_date, note, status, entry_mode, void_reason, journal_entry_id, void_journal_entry_id,
+         business_date, note, allocations_json, status, entry_mode, void_reason, journal_entry_id, void_journal_entry_id,
          version, created_by_id, created_by_name, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', 'COUNTER_PAYMENT', NULL, ?, NULL, 1, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', 'COUNTER_PAYMENT', NULL, ?, NULL, 1, ?, ?, ?, ?)`,
       paymentId,
       paymentNumber,
       supplier.id,
@@ -2626,6 +2672,7 @@ export async function recordSupplierPaymentTx(
       outstandingAfterMinor,
       businessDate,
       input.note,
+      JSON.stringify(allocations),
       jeId,
       actorId,
       actorName,
@@ -2643,7 +2690,7 @@ export async function recordSupplierPaymentTx(
       amountMinor: input.amountMinor,
       businessDate,
       note: input.note,
-      allocations: [],
+      allocations,
       outstandingAfterMinor,
       createdAt: nowIso,
       status: 'POSTED',
@@ -2705,6 +2752,7 @@ export function listSupplierPayments(
     outstanding_after_minor: number;
     business_date: string;
     note: string | null;
+    allocations_json: string;
     created_at: string;
     status: PaymentStatus;
     entry_mode: string;
@@ -2718,7 +2766,7 @@ export function listSupplierPayments(
          sp.id, sp.number, sp.supplier_party_id, p.name AS supplier_name,
          sp.account_code, ma.name AS account_name, ma.type AS account_type,
          sp.amount_minor, sp.outstanding_after_minor,
-         sp.business_date, sp.note, sp.created_at, sp.status, sp.entry_mode, sp.void_reason, sp.version
+         sp.business_date, sp.note, sp.allocations_json, sp.created_at, sp.status, sp.entry_mode, sp.void_reason, sp.version
        FROM supplier_payments sp
        JOIN parties p ON p.id = sp.supplier_party_id
        JOIN money_accounts ma ON ma.id = sp.account_id
@@ -2754,7 +2802,7 @@ export function listSupplierPayments(
       amountMinor: r.amount_minor,
       businessDate: r.business_date,
       note: r.note,
-      allocations: [],
+      allocations: JSON.parse(r.allocations_json || '[]') as SupplierPaymentAllocationDto[],
       outstandingAfterMinor: r.outstanding_after_minor,
       createdAt: r.created_at,
       status: r.status,
@@ -2796,6 +2844,7 @@ export function voidSupplierPaymentTx(
         amount_minor: number;
         business_date: string;
         note: string | null;
+        allocations_json: string;
         created_at: string;
         status: PaymentStatus;
         entry_mode: string;
@@ -2850,6 +2899,19 @@ export function voidSupplierPaymentTx(
       nowIso,
     });
 
+    const allocations = JSON.parse(existing.allocations_json || '[]') as SupplierPaymentAllocationDto[];
+    for (const alloc of allocations) {
+      if (alloc.purchaseId && alloc.amountMinor > 0) {
+        ctx.sql.exec(
+          'UPDATE purchases SET paid_minor = MAX(0, paid_minor - ?), due_minor = due_minor + ?, updated_at = ? WHERE id = ?',
+          alloc.amountMinor,
+          alloc.amountMinor,
+          nowIso,
+          alloc.purchaseId,
+        );
+      }
+    }
+
     ctx.sql.exec(
       `UPDATE supplier_payments
        SET status = 'VOIDED', void_reason = ?, void_journal_entry_id = ?, version = version + 1, updated_at = ?
@@ -2876,7 +2938,7 @@ export function voidSupplierPaymentTx(
       amountMinor: existing.amount_minor,
       businessDate: existing.business_date,
       note: existing.note,
-      allocations: [],
+      allocations,
       outstandingAfterMinor,
       createdAt: existing.created_at,
       status: 'VOIDED',

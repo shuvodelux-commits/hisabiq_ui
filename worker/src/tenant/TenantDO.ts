@@ -160,6 +160,29 @@ import {
   type SalesReturnHistoryDto,
   type SaleStoreContext,
 } from './saleStore.ts';
+import {
+  addPurchaseLandedCostTx,
+  createPurchaseDraftTx,
+  listPurchaseDrafts,
+  listPurchaseReturns,
+  listPurchases,
+  postPurchaseReturnTx,
+  postPurchaseTx,
+  readPurchaseDetail,
+  readPurchaseDraftDetail,
+  readPurchaseReturnDetail,
+  readReturnablePurchase,
+  recyclePurchaseDraftTx,
+  restorePurchaseDraftTx,
+  updatePurchaseDraftTx,
+  voidPurchaseTx,
+  type PurchaseDetailDto,
+  type PurchaseDraftDto,
+  type PurchaseListResponseDto,
+  type PurchaseReturnDto,
+  type PurchaseReturnHistoryDto,
+  type ReturnablePurchaseDto,
+} from './purchaseStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -3463,6 +3486,198 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return readSalesReturnDetail(this.saleCtx(), perms, returnId);
+    });
+  }
+
+  // --- Phase 5B: Purchases, Purchase Drafts (30-Day Recycle/Restore), Landed Costs & Purchase Returns ---
+
+  async listPurchaseDrafts(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<PurchaseDraftDto[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listPurchaseDrafts(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async readPurchaseDraftDetail(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+  ): Promise<RpcResult<PurchaseDraftDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPurchaseDraftDetail(this.moneyCtx(), perms, draftId);
+    });
+  }
+
+  async createPurchaseDraft(
+    tenantId: string,
+    actorId: string,
+    idempotencyHeader: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDraftDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createPurchaseDraftTx(this.moneyCtx(), actorId, perms, idempotencyHeader, body);
+    });
+  }
+
+  async updatePurchaseDraft(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDraftDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return updatePurchaseDraftTx(this.moneyCtx(), actorId, perms, draftId, body);
+    });
+  }
+
+  async recyclePurchaseDraft(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDraftDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return recyclePurchaseDraftTx(this.moneyCtx(), actorId, perms, draftId, body);
+    });
+  }
+
+  async restorePurchaseDraft(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDraftDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return restorePurchaseDraftTx(this.moneyCtx(), actorId, perms, draftId, body);
+    });
+  }
+
+  async listPurchases(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<PurchaseListResponseDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listPurchases(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async postPurchase(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failAfterJournal?: boolean },
+  ): Promise<RpcResult<PurchaseDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return postPurchaseTx(this.moneyCtx(), actorId, perms, operationId, body, testHooks);
+    });
+  }
+
+  async readPurchaseDetail(
+    tenantId: string,
+    actorId: string,
+    purchaseId: string,
+  ): Promise<RpcResult<PurchaseDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPurchaseDetail(this.moneyCtx(), perms, purchaseId);
+    });
+  }
+
+  async addPurchaseLandedCost(
+    tenantId: string,
+    actorId: string,
+    purchaseId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return addPurchaseLandedCostTx(this.moneyCtx(), actorId, perms, purchaseId, operationId, body);
+    });
+  }
+
+  async voidPurchase(
+    tenantId: string,
+    actorId: string,
+    purchaseId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return voidPurchaseTx(this.moneyCtx(), actorId, perms, purchaseId, body);
+    });
+  }
+
+  async readReturnablePurchase(
+    tenantId: string,
+    actorId: string,
+    purchaseId: string,
+  ): Promise<RpcResult<ReturnablePurchaseDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readReturnablePurchase(this.moneyCtx(), perms, purchaseId);
+    });
+  }
+
+  async postPurchaseReturn(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<PurchaseReturnDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return postPurchaseReturnTx(this.moneyCtx(), actorId, perms, operationId, body);
+    });
+  }
+
+  async listPurchaseReturns(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<PurchaseReturnHistoryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listPurchaseReturns(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async readPurchaseReturnDetail(
+    tenantId: string,
+    actorId: string,
+    returnId: string,
+  ): Promise<RpcResult<PurchaseReturnDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPurchaseReturnDetail(this.moneyCtx(), perms, returnId);
     });
   }
 }
