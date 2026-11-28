@@ -12,6 +12,7 @@ import { createProductRoutes } from './products/routes.ts';
 import { createInventoryRoutes } from './inventory/routes.ts';
 import { createPartyRoutes } from './parties/routes.ts';
 import { createMoneyRoutes } from './money/routes.ts';
+import { createSalesRoutes } from './sales/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
@@ -22,7 +23,7 @@ app.get('/api/v1/health', (c) =>
     data: {
       ok: true,
       runtime: 'cloudflare-workers',
-      phase: 4,
+      phase: 5,
     },
   }),
 );
@@ -36,6 +37,7 @@ app.route('/', createProductRoutes());
 app.route('/', createInventoryRoutes());
 app.route('/', createPartyRoutes());
 app.route('/', createMoneyRoutes());
+app.route('/', createSalesRoutes());
 
 app.all('/api/*', (c) =>
   c.json(buildErrorEnvelope('NOT_FOUND', `API endpoint not found: ${c.req.path}`), 404),

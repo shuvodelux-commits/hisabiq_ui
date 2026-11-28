@@ -35,3 +35,13 @@ export {
   reopenCashDay,
 } from '../../src/services/cashSessionApi.ts';
 export { resolveConnectedCashSessionEligibility } from '../../src/integration/connected-counter-cash-day.ts';
+export {
+  decodePosProductsForMode,
+  decodeCustomerStanding,
+  decodeSaleDrafts,
+} from '../../src/integration/saleMapping.ts';
+export { decodeSavedSaleDraft, decodeSaleDraftDetail } from '../../src/integration/sale-draft-writes.ts';
+export { decodeSalesInvoices } from '../../src/integration/sales-invoices.ts';
+export { decodeSalesInvoiceDetail } from '../../src/integration/sales-invoice-detail.ts';
+export { decodeReturnableSale } from '../../src/integration/returns.ts';
+export { decodeSalesReturnHistory } from '../../src/integration/sales-return-history.ts';

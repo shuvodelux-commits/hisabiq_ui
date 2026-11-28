@@ -234,7 +234,7 @@ export interface SupplierPaymentListDto {
 
 // --- Internal DB Row Shapes ---
 
-interface MoneyAccountRow {
+export interface MoneyAccountRow {
   [key: string]: SqlStorageValue;
   id: string;
   code: string;
@@ -294,7 +294,7 @@ interface CashCloseRow {
   created_at: string;
 }
 
-interface JournalLineSpec {
+export interface JournalLineSpec {
   accountCode: string;
   amountSignedMinor: number;
   partyId?: string | null;
@@ -305,7 +305,7 @@ interface JournalLineSpec {
 
 const encoder = new TextEncoder();
 
-async function sha256Hex(input: string): Promise<string> {
+export async function sha256Hex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(input));
   const bytes = new Uint8Array(digest);
   let hex = '';
@@ -315,7 +315,7 @@ async function sha256Hex(input: string): Promise<string> {
   return hex;
 }
 
-function escapeLike(raw: string): string {
+export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
@@ -323,7 +323,7 @@ function hasPerm(perms: ReadonlySet<PermissionCode>, perm: PermissionCode): bool
   return perms.has(perm);
 }
 
-function requirePerm(perms: ReadonlySet<PermissionCode>, perm: PermissionCode, message?: string): void {
+export function requirePerm(perms: ReadonlySet<PermissionCode>, perm: PermissionCode, message?: string): void {
   if (!hasPerm(perms, perm)) {
     throw new DomainError('FORBIDDEN', message ?? `Missing required permission: ${perm}`, 403);
   }
@@ -345,11 +345,11 @@ function requireAccountViewPerm(perms: ReadonlySet<PermissionCode>, type: MoneyA
   }
 }
 
-function requirePrefixViewPerm(perms: ReadonlySet<PermissionCode>, prefix: 'CASH' | 'BANK' | 'LOAN'): void {
+export function requirePrefixViewPerm(perms: ReadonlySet<PermissionCode>, prefix: 'CASH' | 'BANK' | 'LOAN'): void {
   requireAccountViewPerm(perms, prefix === 'CASH' ? 'CASH' : 'BANK');
 }
 
-function readActorDisplayName(sql: SqlStorage, actorId: string): string | null {
+export function readActorDisplayName(sql: SqlStorage, actorId: string): string | null {
   const row = sql
     .exec<{ display_name: string }>('SELECT display_name FROM tenant_users WHERE user_id = ? LIMIT 1', actorId)
     .toArray()[0];
@@ -388,14 +388,14 @@ function isCashSessionEnabled(sql: SqlStorage): boolean {
   }
 }
 
-function nextSequence(sql: SqlStorage, key: string, prefix: string): string {
+export function nextSequence(sql: SqlStorage, key: string, prefix: string): string {
   const row = sql.exec<{ value: string }>('SELECT value FROM tenant_meta WHERE key = ? LIMIT 1', key).toArray()[0];
   const nextVal = (row ? Number(row.value) : 0) + 1;
   sql.exec('INSERT OR REPLACE INTO tenant_meta (key, value) VALUES (?, ?)', key, String(nextVal));
   return `${prefix}-${String(nextVal).padStart(6, '0')}`;
 }
 
-function readIdempotencyHit<T>(sql: SqlStorage, scopedKey: string, requestHash: string): T | null {
+export function readIdempotencyHit<T>(sql: SqlStorage, scopedKey: string, requestHash: string): T | null {
   const existing = sql
     .exec<{ request_hash: string; response_json: string }>(
       'SELECT request_hash, response_json FROM idempotency_keys WHERE operation_id = ? LIMIT 1',
@@ -413,7 +413,7 @@ function readIdempotencyHit<T>(sql: SqlStorage, scopedKey: string, requestHash: 
   return JSON.parse(existing.response_json) as T;
 }
 
-function saveIdempotency(
+export function saveIdempotency(
   sql: SqlStorage,
   scopedKey: string,
   requestHash: string,
@@ -432,7 +432,7 @@ function saveIdempotency(
   );
 }
 
-function resolveOperationId(headerOpId: string | null, bodyOpId: string | null): string {
+export function resolveOperationId(headerOpId: string | null, bodyOpId: string | null): string {
   const op = headerOpId ?? bodyOpId;
   if (!op || !isUlid(op)) {
     throw new DomainError('VALIDATION_ERROR', 'A valid ULID Idempotency-Key is required', 400, {
@@ -447,7 +447,7 @@ function resolveOperationId(headerOpId: string | null, bodyOpId: string | null):
   return op;
 }
 
-function postBalancedJournalTx(
+export function postBalancedJournalTx(
   sql: SqlStorage,
   opts: {
     sourceType: string;
@@ -541,7 +541,7 @@ function mapAccountDto(sql: SqlStorage, row: MoneyAccountRow, asOf: string | nul
   };
 }
 
-function resolveMoneyAccountByCode(
+export function resolveMoneyAccountByCode(
   sql: SqlStorage,
   permissions: ReadonlySet<PermissionCode>,
   parsed: ParsedAccountCode,

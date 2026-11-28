@@ -192,4 +192,57 @@ export declare function resolveConnectedCashSessionEligibility(
   signal?: AbortSignal,
   timeoutMs?: number,
 ): Promise<{ mode: 'OPEN' | 'OFF' | 'NON_DRAWER'; sessionId: string | null; businessDate: string }>;
+export declare function decodePosProductsForMode(
+  raw: unknown,
+  mode: 'LEGACY' | 'GLOBAL_V2',
+): {
+  items: Array<Record<string, unknown>>;
+  nextCursor: string | null;
+  negativeStockPolicy: 'BLOCK' | 'WARN' | 'ALLOW';
+};
+export declare function decodeCustomerStanding(raw: unknown): {
+  data: {
+    partyId: string | null;
+    name: string | null;
+    phone: string | null;
+    dueMinor: number;
+    advanceMinor: number;
+    creditLimitMinor: number | null;
+    openInvoices: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeSaleDrafts(raw: unknown): { data: Array<Record<string, unknown>> };
+export declare function decodeSavedSaleDraft(raw: unknown): { data: Record<string, unknown> };
+export declare function decodeSaleDraftDetail(raw: unknown): {
+  data: Record<string, unknown> & { version: number; updatedAt: string };
+};
+export declare function decodeSalesInvoices(raw: unknown): {
+  items: Array<Record<string, unknown>>;
+  nextCursor: string | null;
+  totals: { salesMinor: number; receivedMinor: number; dueMinor: number; invoiceCount: number };
+};
+export declare function decodeSalesInvoiceDetail(raw: unknown): {
+  data: Record<string, unknown> & {
+    id: string;
+    number: string;
+    status: 'POSTED' | 'VOIDED';
+    version: number;
+    lines: Array<Record<string, unknown>>;
+    payments: Array<Record<string, unknown>>;
+    receipts: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeReturnableSale(raw: unknown): {
+  data: Record<string, unknown> & {
+    saleId: string;
+    lines: Array<Record<string, unknown>>;
+    refundLimit: { perReturnMinor: number | null; perDayMinor: number | null; usedTodayMinor: number };
+  };
+};
+export declare function decodeSalesReturnHistory(raw: unknown): {
+  returns: Array<Record<string, unknown>>;
+  nextCursor: string | null;
+  totalValueMinor: number;
+  totalRefundMinor: number;
+};
 
