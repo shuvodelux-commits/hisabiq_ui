@@ -245,4 +245,52 @@ export declare function decodeSalesReturnHistory(raw: unknown): {
   totalValueMinor: number;
   totalRefundMinor: number;
 };
+export declare function decodeReturnablePurchase(raw: unknown): {
+  data: Record<string, unknown> & {
+    purchaseId: string;
+    number: string;
+    outstandingMinor: number;
+    lines: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodePurchaseList(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null };
+  summary: Record<string, unknown> & { purchaseCount: number };
+};
+export declare function decodePurchase(raw: unknown): {
+  data: Record<string, unknown> & {
+    id: string;
+    number: string;
+    version: number;
+    status: 'POSTED' | 'VOIDED';
+    lines: Array<Record<string, unknown>>;
+    warnings: string[];
+  };
+};
+export declare function decodePurchaseDraft(raw: unknown): {
+  data: Record<string, unknown> & {
+    id: string;
+    version: number;
+    deletedAt: string | null;
+    recoverableUntilEpochMs: number | null;
+  };
+};
+export declare function decodePurchaseDraftList(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+};
+export declare function decodePurchaseReturnHistory(raw: unknown): {
+  returns: Array<Record<string, unknown>>;
+  nextCursor: string | null;
+  totalValueMinor: number;
+  totalReceivedMinor: number;
+};
+export declare function decodeSupplierPaymentEnvelope(raw: unknown): Record<string, unknown> & {
+  id: string;
+  allocations: Array<{ purchaseId: string; purchaseNumber: string; amountMinor: number }>;
+};
+export declare function decodeSupplierPaymentList(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+};
 

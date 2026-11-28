@@ -31,6 +31,7 @@ on:
       - 'tests/workerPhase4Contract.test.ts'
       - 'tests/workerPhase4cContract.test.ts'
       - 'tests/workerPhase5aContract.test.ts'
+      - 'tests/workerPhase5bContract.test.ts'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
@@ -74,7 +75,7 @@ jobs:
 
       - name: Connected contract & shell unit tests
         run: |
-          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/workerPhase5aContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts tests/phase4dConnectedMoneyCashCounter.test.ts
+          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/workerPhase5aContract.test.ts tests/workerPhase5bContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts tests/phase4dConnectedMoneyCashCounter.test.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
