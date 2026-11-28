@@ -3523,6 +3523,30 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedFinanceWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedFinanceWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedMoneyAccountFormDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedMoneyAccountFormDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedMoneyTransferDialog.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedMoneyTransferDialog"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedPartiesWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -5197,6 +5221,8 @@
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/parties/PartyCreditRefundDialog.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedMoneyTransferDialog.tsx",
       "src/magic-saas/pages/saas/revenue/Subscriptions.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Parties.tsx"
@@ -5253,6 +5279,7 @@
       "src/settings/CommerceSettingsPanels.tsx"
     ],
     "Ban": [
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/PlanUsageTab.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
       "src/pages/Expenses.tsx",
@@ -5306,6 +5333,7 @@
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/components/parties/PartyOpeningDialog.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Accounts.tsx",
@@ -5396,6 +5424,7 @@
       "src/components/vendor/VendorPaymentsWorkspace.tsx",
       "src/components/vendor/VendorSourceWorkspace.tsx",
       "src/features/auth/AuthFlowPage.tsx",
+      "src/integration/ConnectedMoneyTransferDialog.tsx",
       "src/magic-saas/components/saas/billing/VerifyPaymentDialog.tsx",
       "src/magic-saas/components/saas/packages/BuilderBits.tsx",
       "src/magic-saas/components/saas/tenant/SignalsPanel.tsx",
@@ -5778,6 +5807,8 @@
       "src/components/accounts/BankEntryTab.tsx",
       "src/components/parties/PartyFinanceDialog.tsx",
       "src/components/parties/partyRoleActions.ts",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedMoneyAccountFormDialog.tsx",
       "src/navigation/erpNavigation.ts",
       "src/pages/Accounts.tsx",
       "src/pages/Finance.tsx",
@@ -5830,6 +5861,7 @@
       "src/components/brand/ApplicationsSection.tsx",
       "src/components/layout/CashSessionDialog.tsx",
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/magic-saas/components/saas/ops/TicketThread.tsx",
@@ -5989,6 +6021,7 @@
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
@@ -6060,6 +6093,7 @@
       "src/components/vendor/VendorV2Cart.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
@@ -6167,6 +6201,7 @@
       "src/components/finance/CashSessionDetailsDialog.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/purchases/ConnectedPurchaseDraftsPanel.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
@@ -6252,6 +6287,7 @@
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/components/vendor/VendorDirectory.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
@@ -6308,6 +6344,7 @@
       "src/settings/TenantSettingsPage.tsx"
     ],
     "ShieldAlert": [
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
@@ -6454,7 +6491,8 @@
       "src/pages/Reconciliation.tsx"
     ],
     "Unlock": [
-      "src/components/layout/CashSessionDialog.tsx"
+      "src/components/layout/CashSessionDialog.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx"
     ],
     "Upload": [
       "src/integration/ConnectedPartiesWorkspace.tsx",
@@ -6514,12 +6552,16 @@
       "src/components/layout/CashSessionDialog.tsx",
       "src/components/layout/TopBar.tsx",
       "src/components/parties/partyRoleActions.ts",
+      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedMoneyAccountFormDialog.tsx",
       "src/navigation/erpNavigation.ts",
       "src/settings/SettingsDirectory.tsx",
       "src/settings/TenantSettingsPage.tsx",
       "src/settings/magic/settingsSections.ts"
     ],
     "WalletCards": [
+      "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/pages/Accounts.tsx",
       "src/pages/Daybook.tsx",
       "src/pages/Finance.tsx"

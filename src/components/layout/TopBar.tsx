@@ -71,6 +71,10 @@ export function TopBar() {
   const sessionDate = cashSession?.sessionDate ?? null;
   const businessDate = cashSession?.businessDate ?? '';
   const cashEnabled = cashSession?.enabled ?? false;
+  const canReopenToday =
+    cashSession?.mode === 'connected' &&
+    cashSession.dayStatus?.todaySession?.status === 'CLOSED' &&
+    Boolean(cashSession.dayStatus.canReopenToday);
   const { state,actorId } = useTenantSettings();
   const activeEmployee=state.sections.team.employees.find(employee=>employee.id===actorId&&employee.active);
   const userName = connectedAuth
@@ -339,8 +343,8 @@ export function TopBar() {
 
           {cashEnabled && canView && <button
             onClick={() => setOpen(true)}
-            disabled={!sessionOpen&&(!canStart||startBlocked)}
-            aria-label={sessionOpen?text("Count / close cash session","ক্যাশ গুনুন / সেশন বন্ধ করুন"):text("Start cash session","ক্যাশ সেশন শুরু করুন")}
+            disabled={!sessionOpen && !canReopenToday && (!canStart || startBlocked)}
+            aria-label={sessionOpen ? text("Count / close cash session","ক্যাশ গুনুন / সেশন বন্ধ করুন") : canReopenToday ? text("Reopen cash day","ক্যাশের দিন পুনরায় খুলুন") : text("Start cash session","ক্যাশ সেশন শুরু করুন")}
             className="flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-[13px] text-ink-700 transition-colors hover:bg-ink-50 disabled:opacity-50">
             
             <span className={`size-2 rounded-full ${sessionOpen ? 'bg-success' : 'bg-ink-300'}`} aria-hidden="true" />
@@ -350,8 +354,7 @@ export function TopBar() {
                 <span className="hidden md:inline">{sessionDate!==businessDate?text('Earlier day open','আগের দিন চালু'):text('Cash','ক্যাশ')}</span>
                 <span className="hidden md:inline font-medium text-ink">{taka(expectedCash)}</span>
               </> :
-
-            <span className="hidden md:inline">{text('Start cash session','ক্যাশ সেশন শুরু করুন')}</span>
+            <span className="hidden md:inline">{canReopenToday ? text('Reopen cash day','ক্যাশের দিন খুলুন') : text('Start cash session','ক্যাশ সেশন শুরু করুন')}</span>
             }
           </button>}
 
