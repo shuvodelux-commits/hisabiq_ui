@@ -133,6 +133,33 @@ import {
   type SupplierPaymentDto,
   type SupplierPaymentListDto,
 } from './moneyStore.ts';
+import {
+  createSaleDraftTx,
+  deleteSaleDraftTx,
+  listSaleDrafts,
+  listSalesInvoices,
+  listSalesReturns,
+  postSaleTx,
+  postSalesReturnTx,
+  readCustomerStanding,
+  readPosProducts,
+  readReturnableSale,
+  readSaleDraftDetail,
+  readSaleInvoiceDetail,
+  readSalesReturnDetail,
+  updateSaleDraftTx,
+  voidSaleTx,
+  type CustomerStandingDto,
+  type PosProductListDto,
+  type ReturnableSaleDto,
+  type SaleDetailDto,
+  type SaleDraftDetailDto,
+  type SaleDraftDto,
+  type SalesInvoicesListDto,
+  type SalesReturnDto,
+  type SalesReturnHistoryDto,
+  type SaleStoreContext,
+} from './saleStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -3239,6 +3266,203 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return voidSupplierPaymentTx(this.moneyCtx(), actorId, perms, paymentId, body);
+    });
+  }
+
+  // --- Phase 5A: POS, Sale Drafts, Posted Sales & Sales Returns (MOD-007 & MOD-009) ---
+
+  private saleCtx(): SaleStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+      getSettingValue: (key, defaultVal) => this.getSettingString(key, defaultVal),
+    };
+  }
+
+  async readPosProducts(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<PosProductListDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPosProducts(this.saleCtx(), perms, query);
+    });
+  }
+
+  async readCustomerStanding(
+    tenantId: string,
+    actorId: string,
+    partyId: string,
+  ): Promise<RpcResult<CustomerStandingDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readCustomerStanding(this.saleCtx(), perms, partyId);
+    });
+  }
+
+  async listSaleDrafts(
+    tenantId: string,
+    actorId: string,
+  ): Promise<RpcResult<SaleDraftDto[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listSaleDrafts(this.saleCtx(), perms);
+    });
+  }
+
+  async createSaleDraft(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SaleDraftDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createSaleDraftTx(this.saleCtx(), perms, actorId, operationId, body);
+    });
+  }
+
+  async readSaleDraftDetail(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+  ): Promise<RpcResult<SaleDraftDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readSaleDraftDetail(this.saleCtx(), perms, draftId);
+    });
+  }
+
+  async updateSaleDraft(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SaleDraftDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return updateSaleDraftTx(this.saleCtx(), perms, actorId, draftId, body);
+    });
+  }
+
+  async deleteSaleDraft(
+    tenantId: string,
+    actorId: string,
+    draftId: string,
+  ): Promise<RpcResult<{ deleted: true; id: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return deleteSaleDraftTx(this.saleCtx(), perms, actorId, draftId);
+    });
+  }
+
+  async listSalesInvoices(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<SalesInvoicesListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listSalesInvoices(this.saleCtx(), perms, query);
+    });
+  }
+
+  async postSale(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failAfterJournal?: boolean },
+  ): Promise<RpcResult<SaleDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return postSaleTx(this.saleCtx(), perms, actorId, operationId, body, testHooks);
+    });
+  }
+
+  async readSaleInvoiceDetail(
+    tenantId: string,
+    actorId: string,
+    saleId: string,
+  ): Promise<RpcResult<SaleDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readSaleInvoiceDetail(this.saleCtx(), perms, saleId);
+    });
+  }
+
+  async voidSale(
+    tenantId: string,
+    actorId: string,
+    saleId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SaleDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return voidSaleTx(this.saleCtx(), perms, actorId, saleId, body);
+    });
+  }
+
+  async readReturnableSale(
+    tenantId: string,
+    actorId: string,
+    saleId: string,
+  ): Promise<RpcResult<ReturnableSaleDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readReturnableSale(this.saleCtx(), perms, actorId, saleId);
+    });
+  }
+
+  async postSalesReturn(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<SalesReturnDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return postSalesReturnTx(this.saleCtx(), perms, actorId, operationId, body);
+    });
+  }
+
+  async listSalesReturns(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<SalesReturnHistoryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listSalesReturns(this.saleCtx(), perms, query);
+    });
+  }
+
+  async readSalesReturnDetail(
+    tenantId: string,
+    actorId: string,
+    returnId: string,
+  ): Promise<RpcResult<SalesReturnDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readSalesReturnDetail(this.saleCtx(), perms, returnId);
     });
   }
 }
