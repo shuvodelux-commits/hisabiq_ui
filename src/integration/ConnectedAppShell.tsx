@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, Package, Receipt, ShieldCheck, ShoppingCart, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
+import { Building2, Clock, Package, Receipt, ReceiptText, ShieldCheck, ShoppingCart, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import { CashSessionDialog } from '../components/layout/CashSessionDialog';
@@ -15,6 +15,7 @@ import { resolveConnectedModule } from './moduleRegistry.ts';
 import { hasAnyPartiesAccess } from './party-writes.ts';
 import { hasAnyMoneyAccess } from './money-writes.ts';
 import { hasAnyPosAccess, hasAnySalesAccess } from './sales-writes.ts';
+import { hasAnyPurchasesAccess } from './purchase-writes.ts';
 
 const ConnectedSettingsWorkspace = lazy(() =>
   import('./ConnectedSettingsWorkspace.tsx').then((m) => ({ default: m.ConnectedSettingsWorkspace })),
@@ -34,9 +35,15 @@ const ConnectedPosWorkspace = lazy(() =>
 const ConnectedSalesWorkspace = lazy(() =>
   import('./ConnectedSalesWorkspace.tsx').then((m) => ({ default: m.ConnectedSalesWorkspace })),
 );
+const ConnectedPurchasesWorkspace = lazy(() =>
+  import('./ConnectedPurchasesWorkspace.tsx').then((m) => ({ default: m.ConnectedPurchasesWorkspace })),
+);
+const ConnectedPurchaseEditorWorkspace = lazy(() =>
+  import('./ConnectedPurchaseEditorWorkspace.tsx').then((m) => ({ default: m.ConnectedPurchaseEditorWorkspace })),
+);
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–5C):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–5D):
  * Mounts the real HisabIQ Sidebar + TopBar + live CashSessionProvider once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or preview CashSessionStore).
@@ -141,6 +148,12 @@ function ConnectedShellFrame() {
                 <ConnectedPosWorkspace />
               ) : moduleInfo.id === 'sales' ? (
                 <ConnectedSalesWorkspace />
+              ) : moduleInfo.id === 'purchases' ? (
+                pathname === '/app/purchases/new' || pathname === '/app/purchases/new/' ? (
+                  <ConnectedPurchaseEditorWorkspace />
+                ) : (
+                  <ConnectedPurchasesWorkspace />
+                )
               ) : (
                 <ConnectedPendingModulePanel
                   label={moduleInfo.label}
@@ -183,6 +196,7 @@ function ConnectedDashboardOverview() {
   if (snapshot.status !== 'authenticated') return null;
   const canOpenPos = hasAnyPosAccess(snapshot.permissions);
   const canOpenSales = hasAnySalesAccess(snapshot.permissions);
+  const canOpenPurchases = hasAnyPurchasesAccess(snapshot.permissions);
   const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
   const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
   const canOpenParties = hasAnyPartiesAccess(snapshot.permissions);
@@ -206,7 +220,7 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          {(canOpenPos || canOpenSales || canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
+          {(canOpenPos || canOpenSales || canOpenPurchases || canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
             <div className="flex flex-wrap items-center gap-2">
               {canOpenPos && (
                 <Button
@@ -229,6 +243,18 @@ function ConnectedDashboardOverview() {
                 >
                   <Receipt className="size-4" aria-hidden="true" />
                   {text('Sales & Returns', 'বিক্রি ও রিটার্ন')}
+                </Button>
+              )}
+              {canOpenPurchases && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/purchases')}
+                >
+                  <ReceiptText className="size-4" aria-hidden="true" />
+                  {text('Purchases & Returns', 'ক্রয় ও রিটার্ন')}
                 </Button>
               )}
               {canOpenProducts && (

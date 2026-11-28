@@ -18,7 +18,7 @@ const REGISTRY: Record<string, ConnectedModuleDescriptor> = {
   accounts: { id: 'accounts', label: 'Accounts', bn: 'অ্যাকাউন্টস', status: 'live', targetPhase: 'Phase 4' },
   pos: { id: 'pos', label: 'POS / New Sale', bn: 'পিওএস / নতুন বিক্রি', status: 'live', targetPhase: 'Phase 5' },
   sales: { id: 'sales', label: 'Sales', bn: 'বিক্রি', status: 'live', targetPhase: 'Phase 5' },
-  purchases: { id: 'purchases', label: 'Purchases', bn: 'ক্রয়', status: 'pending', targetPhase: 'Phase 5' },
+  purchases: { id: 'purchases', label: 'Purchases', bn: 'ক্রয়', status: 'live', targetPhase: 'Phase 5' },
   expenses: { id: 'expenses', label: 'Expenses', bn: 'খরচ', status: 'pending', targetPhase: 'Phase 6' },
   daybook: { id: 'daybook', label: 'Daybook', bn: 'ডে-বুক', status: 'pending', targetPhase: 'Phase 6' },
   'audit-ledger': { id: 'audit-ledger', label: 'Audit Ledger', bn: 'অডিট লেজার', status: 'pending', targetPhase: 'Phase 6' },

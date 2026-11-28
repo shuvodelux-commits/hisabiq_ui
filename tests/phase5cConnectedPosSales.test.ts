@@ -51,10 +51,10 @@ function withMockFetch(
   });
 }
 
-test('Phase 5C moduleRegistry activates /app/pos and /app/sales while keeping /app/purchases pending', () => {
+test('Phase 5C moduleRegistry activates /app/pos, /app/sales, and /app/purchases while keeping /app/expenses pending', () => {
   assert.equal(resolveConnectedModule('/app/pos').status, 'live');
   assert.equal(resolveConnectedModule('/app/sales').status, 'live');
-  assert.equal(resolveConnectedModule('/app/purchases').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/purchases').status, 'live');
   assert.equal(resolveConnectedModule('/app/expenses').status, 'pending');
 });
 
