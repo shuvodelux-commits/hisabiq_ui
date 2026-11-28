@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, Package, ShieldCheck, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
+import { Building2, Clock, Package, Receipt, ShieldCheck, ShoppingCart, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import { CashSessionDialog } from '../components/layout/CashSessionDialog';
@@ -12,15 +12,31 @@ import { CashSessionProvider } from '../contexts/CashSessionContext';
 import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
-import { ConnectedSettingsWorkspace } from './ConnectedSettingsWorkspace.tsx';
-import { ConnectedProductsWorkspace } from './ConnectedProductsWorkspace.tsx';
-import { ConnectedPartiesWorkspace } from './ConnectedPartiesWorkspace.tsx';
-import { ConnectedFinanceWorkspace } from './ConnectedFinanceWorkspace.tsx';
 import { hasAnyPartiesAccess } from './party-writes.ts';
 import { hasAnyMoneyAccess } from './money-writes.ts';
+import { hasAnyPosAccess, hasAnySalesAccess } from './sales-writes.ts';
+
+const ConnectedSettingsWorkspace = lazy(() =>
+  import('./ConnectedSettingsWorkspace.tsx').then((m) => ({ default: m.ConnectedSettingsWorkspace })),
+);
+const ConnectedProductsWorkspace = lazy(() =>
+  import('./ConnectedProductsWorkspace.tsx').then((m) => ({ default: m.ConnectedProductsWorkspace })),
+);
+const ConnectedPartiesWorkspace = lazy(() =>
+  import('./ConnectedPartiesWorkspace.tsx').then((m) => ({ default: m.ConnectedPartiesWorkspace })),
+);
+const ConnectedFinanceWorkspace = lazy(() =>
+  import('./ConnectedFinanceWorkspace.tsx').then((m) => ({ default: m.ConnectedFinanceWorkspace })),
+);
+const ConnectedPosWorkspace = lazy(() =>
+  import('./ConnectedPosWorkspace.tsx').then((m) => ({ default: m.ConnectedPosWorkspace })),
+);
+const ConnectedSalesWorkspace = lazy(() =>
+  import('./ConnectedSalesWorkspace.tsx').then((m) => ({ default: m.ConnectedSalesWorkspace })),
+);
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–4D):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–5C):
  * Mounts the real HisabIQ Sidebar + TopBar + live CashSessionProvider once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or preview CashSessionStore).
@@ -102,25 +118,37 @@ function ConnectedShellFrame() {
         <TopBar />
         <main id="erp-main" tabIndex={-1} className="min-w-0 flex-1 px-3 py-4 sm:px-4 sm:py-5 lg:px-6">
           <PageBoundary key={principalKey}>
-            {moduleInfo.id === 'dashboard' ? (
-              <ConnectedDashboardOverview />
-            ) : moduleInfo.id === 'settings' ? (
-              <ConnectedSettingsWorkspace embedded />
-            ) : moduleInfo.id === 'products' ? (
-              <ConnectedProductsWorkspace />
-            ) : moduleInfo.id === 'parties' ? (
-              <ConnectedPartiesWorkspace />
-            ) : moduleInfo.id === 'finance' || moduleInfo.id === 'counter' || moduleInfo.id === 'accounts' ? (
-              <ConnectedFinanceWorkspace
-                initialSection={moduleInfo.id === 'counter' ? 'counter' : 'accounts'}
-              />
-            ) : (
-              <ConnectedPendingModulePanel
-                label={moduleInfo.label}
-                bn={moduleInfo.bn}
-                targetPhase={moduleInfo.targetPhase}
-              />
-            )}
+            <Suspense
+              fallback={
+                <div role="status" className="py-12 text-center text-[13px] text-ink-500">
+                  Loading workspace…
+                </div>
+              }
+            >
+              {moduleInfo.id === 'dashboard' ? (
+                <ConnectedDashboardOverview />
+              ) : moduleInfo.id === 'settings' ? (
+                <ConnectedSettingsWorkspace embedded />
+              ) : moduleInfo.id === 'products' ? (
+                <ConnectedProductsWorkspace />
+              ) : moduleInfo.id === 'parties' ? (
+                <ConnectedPartiesWorkspace />
+              ) : moduleInfo.id === 'finance' || moduleInfo.id === 'counter' || moduleInfo.id === 'accounts' ? (
+                <ConnectedFinanceWorkspace
+                  initialSection={moduleInfo.id === 'counter' ? 'counter' : 'accounts'}
+                />
+              ) : moduleInfo.id === 'pos' ? (
+                <ConnectedPosWorkspace />
+              ) : moduleInfo.id === 'sales' ? (
+                <ConnectedSalesWorkspace />
+              ) : (
+                <ConnectedPendingModulePanel
+                  label={moduleInfo.label}
+                  bn={moduleInfo.bn}
+                  targetPhase={moduleInfo.targetPhase}
+                />
+              )}
+            </Suspense>
           </PageBoundary>
         </main>
         <CashSessionDialog />
@@ -153,6 +181,8 @@ function ConnectedDashboardOverview() {
   const { text } = useUiCopy();
   const navigate = useNavigate();
   if (snapshot.status !== 'authenticated') return null;
+  const canOpenPos = hasAnyPosAccess(snapshot.permissions);
+  const canOpenSales = hasAnySalesAccess(snapshot.permissions);
   const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
   const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
   const canOpenParties = hasAnyPartiesAccess(snapshot.permissions);
@@ -176,11 +206,35 @@ function ConnectedDashboardOverview() {
               {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
             </p>
           </div>
-          {(canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
+          {(canOpenPos || canOpenSales || canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
             <div className="flex flex-wrap items-center gap-2">
+              {canOpenPos && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/pos')}
+                >
+                  <ShoppingCart className="size-4" aria-hidden="true" />
+                  {text('POS / New Sale', 'পিওএস / নতুন বিক্রি')}
+                </Button>
+              )}
+              {canOpenSales && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => navigate('/app/sales')}
+                >
+                  <Receipt className="size-4" aria-hidden="true" />
+                  {text('Sales & Returns', 'বিক্রি ও রিটার্ন')}
+                </Button>
+              )}
               {canOpenProducts && (
                 <Button
                   type="button"
+                  variant="outline"
                   size="sm"
                   className="gap-1.5"
                   onClick={() => navigate('/app/products')}

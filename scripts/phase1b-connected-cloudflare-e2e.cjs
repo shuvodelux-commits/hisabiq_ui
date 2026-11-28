@@ -211,8 +211,8 @@ async function main() {
     assert.equal(await page.getByText('Rahman Hardware').count(), 0);
     await page.keyboard.press('Escape');
 
-    // 5. Unbuilt module (/app/pos) and unknown route (/app/unknown-route) render honest pending panel
-    await page.goto(`${BASE_URL}/#/app/pos`);
+    // 5. Unbuilt module (/app/expenses) and unknown route (/app/unknown-route) render honest pending panel
+    await page.goto(`${BASE_URL}/#/app/expenses`);
     await page.locator('[data-connected-pending-module]').waitFor({ timeout: 10_000 });
     await page.goto(`${BASE_URL}/#/app/unknown-route`);
     await page.locator('[data-connected-pending-module]').waitFor({ timeout: 10_000 });
