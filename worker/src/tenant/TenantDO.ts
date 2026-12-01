@@ -183,6 +183,30 @@ import {
   type PurchaseReturnHistoryDto,
   type ReturnablePurchaseDto,
 } from './purchaseStore.ts';
+import {
+  createExpenseCategoryTx,
+  createExpenseTx,
+  ensureDefaultExpenseCategories,
+  listExpenseCategories,
+  listExpenses,
+  readExpenseDetail,
+  settleExpensePaymentTx,
+  updateExpenseCategoryTx,
+  voidExpenseTx,
+  type ExpenseCategoryDto,
+  type ExpenseDetailDto,
+  type ExpenseListDto,
+} from './expenseStore.ts';
+import {
+  listAuditLedger,
+  listDaybook,
+  readDashboardSummary,
+  runGlobalSearch,
+  type AuditLedgerDto,
+  type DashboardSummaryDto,
+  type DaybookDto,
+  type GlobalSearchDto,
+} from './opsStore.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -592,6 +616,7 @@ export class TenantDO extends DurableObject<WorkerEnv> {
 
         ensureDefaultLocation(sql, nowIso);
         seedDefaultUnitsOnce(sql, nowIso);
+        ensureDefaultExpenseCategories(sql);
       });
 
       const versionRow = sql
@@ -3678,6 +3703,166 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return readPurchaseReturnDetail(this.moneyCtx(), perms, returnId);
+    });
+  }
+
+  // ============================================================================
+  // Phase 6A: Expenses (MOD-012 / D07), Dashboard (MOD-015), Daybook / Audit / Search (MOD-016)
+  // ============================================================================
+
+  async listExpenseCategories(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<ExpenseCategoryDto[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const raw = query.includeArchived?.trim().toLowerCase();
+      if (raw !== undefined && raw !== '' && raw !== 'true' && raw !== 'false' && raw !== '1' && raw !== '0') {
+        throw new DomainError('VALIDATION_ERROR', 'includeArchived must be a boolean', 400, {
+          field: 'includeArchived',
+        });
+      }
+      const includeArchived = raw === 'true' || raw === '1';
+      return listExpenseCategories(this.moneyCtx(), perms, includeArchived);
+    });
+  }
+
+  async createExpenseCategory(
+    tenantId: string,
+    actorId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ExpenseCategoryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createExpenseCategoryTx(this.moneyCtx(), actorId, perms, body);
+    });
+  }
+
+  async updateExpenseCategory(
+    tenantId: string,
+    actorId: string,
+    categoryId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ExpenseCategoryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return updateExpenseCategoryTx(this.moneyCtx(), actorId, perms, categoryId, body);
+    });
+  }
+
+  async listExpenses(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<ExpenseListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listExpenses(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async readExpenseDetail(
+    tenantId: string,
+    actorId: string,
+    expenseId: string,
+  ): Promise<RpcResult<ExpenseDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readExpenseDetail(this.moneyCtx(), perms, expenseId);
+    });
+  }
+
+  async createExpense(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failAfterJournal?: boolean },
+  ): Promise<RpcResult<ExpenseDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createExpenseTx(this.moneyCtx(), actorId, perms, operationId, body, testHooks);
+    });
+  }
+
+  async settleExpensePayment(
+    tenantId: string,
+    actorId: string,
+    expenseId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ExpenseDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return settleExpensePaymentTx(this.moneyCtx(), actorId, perms, expenseId, operationId, body);
+    });
+  }
+
+  async voidExpense(
+    tenantId: string,
+    actorId: string,
+    expenseId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<ExpenseDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return voidExpenseTx(this.moneyCtx(), actorId, perms, expenseId, body);
+    });
+  }
+
+  async readDashboardSummary(
+    tenantId: string,
+    actorId: string,
+  ): Promise<RpcResult<DashboardSummaryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readDashboardSummary(this.moneyCtx(), perms);
+    });
+  }
+
+  async listDaybook(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<DaybookDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listDaybook(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async listAuditLedger(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<AuditLedgerDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listAuditLedger(this.moneyCtx(), perms, query);
+    });
+  }
+
+  async runGlobalSearch(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<GlobalSearchDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return runGlobalSearch(this.moneyCtx(), perms, query);
     });
   }
 }
