@@ -373,7 +373,7 @@ export function readTenantBusinessDate(sql: SqlStorage): string {
   }
 }
 
-function isCashSessionEnabled(sql: SqlStorage): boolean {
+export function isCashSessionEnabled(sql: SqlStorage): boolean {
   const row = sql
     .exec<{ value_json: string }>(
       "SELECT value_json FROM business_settings WHERE key = 'setting:cash_session_enabled' LIMIT 1",
