@@ -79,19 +79,110 @@ export async function readJsonObject(
   return parsed as Record<string, unknown>;
 }
 
+export interface ActiveControlSessionOptions {
+  /** Whether the current HTTP request mutates ERP state (POST/PUT/PATCH/DELETE). */
+  isWrite?: boolean;
+  /** Allow writes when subscription is EXPIRED (used by /api/v1/tenant-portal/* renewal & support routes). */
+  allowExpiredWrite?: boolean;
+}
+
 /**
- * Verifies against Control D1 that the JWT's user, tenant, membership, AND
- * subscription are all active right now (matching Phase 1A loadActiveMembership).
+ * Verifies against Control D1 that the JWT's user (or audited SaaS support/override grant),
+ * tenant, membership, AND subscription lifecycle allow the requested operation.
+ *
+ * Subscription lifecycle (Phase 8A-1 / MOD-021):
+ * - ACTIVE / TRIAL / GRACE / PAST_DUE: full ERP access
+ * - EXPIRED: automatic read-only mode (GET/HEAD & tenant-portal writes allowed; ERP writes -> 402 SUBSCRIPTION_EXPIRED)
+ * - SUSPENDED / CANCELLED (or tenant status !== ACTIVE): full lockout -> 403 TENANT_SUSPENDED / SUBSCRIPTION_INACTIVE
+ *
+ * Support Access Tokens (`claims.sup`):
+ * - Standard operator grant (`mode === 'READ_ONLY'`): strictly read-only (writes -> 403 SUPPORT_READ_ONLY);
+ *   verified live against `support_access_requests` (APPROVED & unexpired) and active `platform_staff`.
+ * - `SUPER_ADMIN` override (`override === true`): verified live against active `platform_staff` with
+ *   `SUPER_ADMIN` (`ALL` scope) and active grant row; permitted in READ_ONLY or READ_WRITE mode.
  */
 export async function assertActiveControlSession(
   env: WorkerEnv,
   claims: AccessTokenClaims,
+  options: ActiveControlSessionOptions = {},
 ): Promise<void> {
+  const isWrite = Boolean(options.isWrite);
+  const nowIso = new Date().toISOString();
+
+  if (claims.sup) {
+    if (isWrite && claims.sup.mode === 'READ_ONLY') {
+      throw new DomainError(
+        'SUPPORT_READ_ONLY',
+        'Support access session is strictly read-only',
+        403,
+      );
+    }
+
+    const grant = await env.CONTROL_DB.prepare(
+      `SELECT r.status AS grant_status,
+              r.expires_at AS grant_expires_at,
+              r.access_mode AS grant_mode,
+              r.is_super_admin_override AS is_override,
+              r.tenant_id AS grant_tenant_id,
+              r.staff_id AS grant_staff_id,
+              s.status AS staff_status,
+              t.status AS tenant_status
+       FROM support_access_requests r
+       JOIN platform_staff s ON s.id = r.staff_id
+       JOIN tenants t ON t.id = r.tenant_id
+       WHERE r.id = ?`,
+    )
+      .bind(claims.sup.gid)
+      .first<{
+        grant_status: string;
+        grant_expires_at: string | null;
+        grant_mode: string;
+        is_override: number;
+        grant_tenant_id: string;
+        grant_staff_id: string;
+        staff_status: string;
+        tenant_status: string;
+      }>();
+
+    if (
+      !grant ||
+      grant.grant_status !== 'APPROVED' ||
+      grant.staff_status !== 'ACTIVE' ||
+      grant.grant_tenant_id !== claims.tid ||
+      grant.grant_staff_id !== claims.sup.staffId ||
+      (grant.grant_expires_at !== null && grant.grant_expires_at <= nowIso)
+    ) {
+      throw new DomainError('FORBIDDEN', 'Support access grant is inactive, revoked, or expired', 403);
+    }
+    if (grant.grant_mode === 'READ_ONLY' && isWrite) {
+      throw new DomainError('SUPPORT_READ_ONLY', 'Support access session is strictly read-only', 403);
+    }
+    if (claims.sup.override) {
+      if (grant.is_override !== 1) {
+        throw new DomainError('FORBIDDEN', 'Invalid super-admin override grant', 403);
+      }
+      const superRole = await env.CONTROL_DB.prepare(
+        `SELECT 1 AS ok FROM platform_staff_assignments
+         WHERE staff_id = ? AND role_id = 'SUPER_ADMIN' AND scope_json = 'ALL' LIMIT 1`,
+      )
+        .bind(claims.sup.staffId)
+        .first<{ ok: number }>();
+      if (!superRole) {
+        throw new DomainError('FORBIDDEN', 'Super-admin override requires active SUPER_ADMIN role', 403);
+      }
+    } else if (grant.tenant_status !== 'ACTIVE') {
+      throw new DomainError('TENANT_SUSPENDED', 'Business account is suspended', 403);
+    }
+    return;
+  }
+
   const row = await env.CONTROL_DB.prepare(
     `SELECT u.status AS user_status,
             t.status AS tenant_status,
             m.status AS member_status,
-            s.status AS sub_status
+            s.status AS sub_status,
+            s.ends_at AS sub_ends_at,
+            s.grace_ends_at AS sub_grace_ends_at
      FROM memberships m
      JOIN users u ON u.id = m.user_id
      JOIN tenants t ON t.id = m.tenant_id
@@ -104,13 +195,31 @@ export async function assertActiveControlSession(
       tenant_status: string;
       member_status: string;
       sub_status: string | null;
+      sub_ends_at: string | null;
+      sub_grace_ends_at: string | null;
     }>();
 
-  if (!row || row.user_status !== 'ACTIVE' || row.tenant_status !== 'ACTIVE' || row.member_status !== 'ACTIVE') {
+  if (!row || row.user_status !== 'ACTIVE' || row.member_status !== 'ACTIVE') {
     throw new DomainError('FORBIDDEN', 'Account or business membership is not active', 403);
+  }
+  if (row.tenant_status !== 'ACTIVE') {
+    throw new DomainError('TENANT_SUSPENDED', 'Business account is suspended or archived', 403);
   }
   if (row.sub_status === 'SUSPENDED' || row.sub_status === 'CANCELLED') {
     throw new DomainError('SUBSCRIPTION_INACTIVE', 'Business subscription is not active', 403);
+  }
+  const isExpired =
+    row.sub_status === 'EXPIRED' ||
+    ((row.sub_status === 'GRACE' || row.sub_status === 'PAST_DUE') &&
+      row.sub_grace_ends_at !== null &&
+      row.sub_grace_ends_at <= nowIso);
+
+  if (isExpired && isWrite && !options.allowExpiredWrite) {
+    throw new DomainError(
+      'SUBSCRIPTION_EXPIRED',
+      'Subscription has expired. Business is in read-only mode until renewed.',
+      402,
+    );
   }
 }
 

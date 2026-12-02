@@ -4,15 +4,35 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const MIN_SECRET_BYTES = 32;
 
+export interface SupportAccessClaim {
+  gid: string; // support_access_requests.id ULID
+  mode: 'READ_ONLY' | 'READ_WRITE';
+  staffId: string; // platform_staff.id ULID
+  override: boolean; // true only for SUPER_ADMIN override
+}
+
 export interface AccessTokenClaims {
-  sub: string; // userId ULID
+  aud?: 'tenant-erp';
+  sub: string; // userId ULID (or synthetic/owner ULID for support session)
   tid: string; // tenantId ULID
-  sid: string; // refresh token family ULID
+  sid: string; // refresh token family ULID (or grant ULID)
   usr: string; // username
   role: string; // role code
+  sup?: SupportAccessClaim;
   jti: string; // token ULID
   iat: number; // unix seconds
   exp: number; // unix seconds
+}
+
+export interface OperatorTokenClaims {
+  aud: 'saas-operator';
+  sub: string; // platform_staff.id ULID
+  sid: string; // platform_refresh_tokens.family_id ULID
+  email: string;
+  code: string; // staff_code
+  jti: string;
+  iat: number;
+  exp: number;
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -53,42 +73,16 @@ async function importHmacKey(secret: string, usages: ('sign' | 'verify')[]): Pro
   );
 }
 
-export async function signAccessToken(
-  input: Omit<AccessTokenClaims, 'jti' | 'iat' | 'exp'>,
-  secret: string,
-  ttlSeconds = 900,
-  nowSeconds: number = Math.floor(Date.now() / 1000),
-): Promise<string> {
-  if (!isUlid(input.sub) || !isUlid(input.tid) || !isUlid(input.sid)) {
-    throw new TypeError('JWT identity claims must be valid ULIDs');
-  }
-  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
-    throw new RangeError('ttlSeconds must be a positive safe integer');
-  }
-
+async function signRawJwt(payload: object, secret: string): Promise<string> {
   const headerPart = bytesToBase64Url(encoder.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
-  const claims: AccessTokenClaims = {
-    sub: input.sub,
-    tid: input.tid,
-    sid: input.sid,
-    usr: input.usr,
-    role: input.role,
-    jti: generateUlid(),
-    iat: nowSeconds,
-    exp: nowSeconds + ttlSeconds,
-  };
-  const payloadPart = bytesToBase64Url(encoder.encode(JSON.stringify(claims)));
+  const payloadPart = bytesToBase64Url(encoder.encode(JSON.stringify(payload)));
   const signingInput = `${headerPart}.${payloadPart}`;
   const key = await importHmacKey(secret, ['sign']);
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(signingInput)));
   return `${signingInput}.${bytesToBase64Url(signature)}`;
 }
 
-export async function verifyAccessToken(
-  token: string,
-  secret: string,
-  nowSeconds: number = Math.floor(Date.now() / 1000),
-): Promise<AccessTokenClaims | null> {
+async function verifyRawJwt(token: string, secret: string): Promise<Record<string, unknown> | null> {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
     return null;
   }
@@ -133,8 +127,47 @@ export async function verifyAccessToken(
   } catch {
     return null;
   }
-  if (typeof payload !== 'object' || payload === null) return null;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  return payload as Record<string, unknown>;
+}
+
+export async function signAccessToken(
+  input: Omit<AccessTokenClaims, 'jti' | 'iat' | 'exp' | 'aud'>,
+  secret: string,
+  ttlSeconds = 900,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): Promise<string> {
+  if (!isUlid(input.sub) || !isUlid(input.tid) || !isUlid(input.sid)) {
+    throw new TypeError('JWT identity claims must be valid ULIDs');
+  }
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
+    throw new RangeError('ttlSeconds must be a positive safe integer');
+  }
+
+  const claims: AccessTokenClaims = {
+    aud: 'tenant-erp',
+    sub: input.sub,
+    tid: input.tid,
+    sid: input.sid,
+    usr: input.usr,
+    role: input.role,
+    ...(input.sup ? { sup: input.sup } : {}),
+    jti: generateUlid(),
+    iat: nowSeconds,
+    exp: nowSeconds + ttlSeconds,
+  };
+  return signRawJwt(claims, secret);
+}
+
+export async function verifyAccessToken(
+  token: string,
+  secret: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): Promise<AccessTokenClaims | null> {
+  const payload = await verifyRawJwt(token, secret);
+  if (!payload) return null;
   const c = payload as Partial<AccessTokenClaims>;
+  if (c.aud !== undefined && c.aud !== 'tenant-erp') return null;
   if (
     !isUlid(c.sub) ||
     !isUlid(c.tid) ||
@@ -152,7 +185,73 @@ export async function verifyAccessToken(
   ) {
     return null;
   }
+  if (c.sup !== undefined) {
+    const s = c.sup as Partial<SupportAccessClaim>;
+    if (
+      typeof s !== 'object' ||
+      s === null ||
+      !isUlid(s.gid) ||
+      !isUlid(s.staffId) ||
+      (s.mode !== 'READ_ONLY' && s.mode !== 'READ_WRITE') ||
+      typeof s.override !== 'boolean'
+    ) {
+      return null;
+    }
+  }
   return c as AccessTokenClaims;
+}
+
+export async function signOperatorToken(
+  input: Omit<OperatorTokenClaims, 'aud' | 'jti' | 'iat' | 'exp'>,
+  secret: string,
+  ttlSeconds = 900,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): Promise<string> {
+  if (!isUlid(input.sub) || !isUlid(input.sid)) {
+    throw new TypeError('Operator JWT identity claims must be valid ULIDs');
+  }
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
+    throw new RangeError('ttlSeconds must be a positive safe integer');
+  }
+  const claims: OperatorTokenClaims = {
+    aud: 'saas-operator',
+    sub: input.sub,
+    sid: input.sid,
+    email: input.email,
+    code: input.code,
+    jti: generateUlid(),
+    iat: nowSeconds,
+    exp: nowSeconds + ttlSeconds,
+  };
+  return signRawJwt(claims, secret);
+}
+
+export async function verifyOperatorToken(
+  token: string,
+  secret: string,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): Promise<OperatorTokenClaims | null> {
+  const payload = await verifyRawJwt(token, secret);
+  if (!payload) return null;
+  const c = payload as Partial<OperatorTokenClaims>;
+  if (
+    c.aud !== 'saas-operator' ||
+    !isUlid(c.sub) ||
+    !isUlid(c.sid) ||
+    !isUlid(c.jti) ||
+    typeof c.email !== 'string' ||
+    !c.email.trim() ||
+    typeof c.code !== 'string' ||
+    !c.code.trim() ||
+    typeof c.iat !== 'number' ||
+    !Number.isSafeInteger(c.iat) ||
+    typeof c.exp !== 'number' ||
+    !Number.isSafeInteger(c.exp) ||
+    c.exp <= nowSeconds
+  ) {
+    return null;
+  }
+  return c as OperatorTokenClaims;
 }
 
 export async function sha256Hex(value: string): Promise<string> {

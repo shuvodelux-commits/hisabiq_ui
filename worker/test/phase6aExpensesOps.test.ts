@@ -166,7 +166,9 @@ describe('Phase 6A: Expenses (MOD-012 / D07), Dashboard (MOD-015), Daybook, Audi
       '/api/v1/health',
     );
     expect(health.status).toBe(200);
-    expect(health.json.data).toEqual({ ok: true, runtime: 'cloudflare-workers', phase: 6 });
+    expect(health.json.data.ok).toBe(true);
+    expect(health.json.data.runtime).toBe('cloudflare-workers');
+    expect(health.json.data.phase).toBeGreaterThanOrEqual(6);
     expect(TENANT_MIGRATIONS.some((m) => m.version === 9 && m.name === '0009_expenses_and_ops')).toBe(true);
   });
 

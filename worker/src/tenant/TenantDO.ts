@@ -3865,4 +3865,74 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       return runGlobalSearch(this.moneyCtx(), perms, query);
     });
   }
+
+  // ==================== Phase 8A-1: Dual-Audited SaaS Support Access & Diagnostics ====================
+
+  async recordExternalAuditEvent(
+    tenantId: string,
+    input: {
+      eventType: string;
+      sourceId: string;
+      actorId: string;
+      payload: Record<string, unknown>;
+    },
+  ): Promise<RpcResult<{ id: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const id = generateUlid();
+      const nowIso = new Date().toISOString();
+      this.ctx.storage.sql.exec(
+        `INSERT INTO audit_events (id, event_type, source_id, actor_id, payload_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        id,
+        input.eventType,
+        input.sourceId,
+        input.actorId,
+        JSON.stringify(input.payload),
+        nowIso,
+      );
+      return { id };
+    });
+  }
+
+  async getTenantDiagnostics(
+    tenantId: string,
+  ): Promise<
+    RpcResult<{
+      productCount: number;
+      activeUserCount: number;
+      saleCount: number;
+      purchaseCount: number;
+      expenseCount: number;
+      openCashSessions: number;
+      lastSaleAt: string | null;
+    }>
+  > {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const sql = this.ctx.storage.sql;
+      const productCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM products').one().c;
+      const activeUserCount = sql
+        .exec<{ c: number }>("SELECT COUNT(*) AS c FROM tenant_users WHERE status = 'ACTIVE'")
+        .one().c;
+      const saleCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM sales').one().c;
+      const purchaseCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM purchases').one().c;
+      const expenseCount = sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM expenses').one().c;
+      const openCashSessions = sql
+        .exec<{ c: number }>("SELECT COUNT(*) AS c FROM cash_sessions WHERE status = 'OPEN'")
+        .one().c;
+      const lastSaleRows = sql
+        .exec<{ created_at: string }>('SELECT created_at FROM sales ORDER BY created_at DESC LIMIT 1')
+        .toArray();
+      return {
+        productCount,
+        activeUserCount,
+        saleCount,
+        purchaseCount,
+        expenseCount,
+        openCashSessions,
+        lastSaleAt: lastSaleRows[0]?.created_at ?? null,
+      };
+    });
+  }
 }

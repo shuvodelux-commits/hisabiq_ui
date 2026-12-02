@@ -168,7 +168,7 @@ async function main() {
     await waitForHealth(BASE_URL);
     const healthRes = await apiJson(BASE_URL, 'GET', '/api/v1/health');
     assert.equal(healthRes.status, 200);
-    assert.equal(healthRes.json.data.phase, 6);
+    assert.ok(healthRes.json.data.phase >= 6, `Expected phase >= 6, got ${healthRes.json.data.phase}`);
 
     // Seed Owner A + Bank + Product + Customer + Sale + Restricted Cashier
     const ownerPhone = '01760000101';
