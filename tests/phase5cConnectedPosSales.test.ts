@@ -51,11 +51,12 @@ function withMockFetch(
   });
 }
 
-test('Phase 5C moduleRegistry activates /app/pos, /app/sales, and /app/purchases while keeping /app/expenses pending', () => {
+test('Phase 5C moduleRegistry activates /app/pos, /app/sales, /app/purchases, and /app/expenses while keeping /app/quotations pending', () => {
   assert.equal(resolveConnectedModule('/app/pos').status, 'live');
   assert.equal(resolveConnectedModule('/app/sales').status, 'live');
   assert.equal(resolveConnectedModule('/app/purchases').status, 'live');
-  assert.equal(resolveConnectedModule('/app/expenses').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/expenses').status, 'live');
+  assert.equal(resolveConnectedModule('/app/quotations').status, 'pending');
 });
 
 test('Phase 5C permission predicates enforce strict RBAC gating', () => {

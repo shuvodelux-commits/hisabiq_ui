@@ -3507,6 +3507,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedAuditLedgerWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedCatalogSettingsTab.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -3519,6 +3527,30 @@
       "kind": "authored-ui",
       "exports": [
         "ConnectedCustomerGroupsDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedDashboardWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedDashboardWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedDaybookWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedDaybookWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedExpensesWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedExpensesWorkspace"
       ],
       "reexports": []
     },
@@ -5186,6 +5218,10 @@
       "src/components/pos/CheckoutPanel.tsx",
       "src/components/pos/StockShortageDialog.tsx",
       "src/components/purchases/PurchasePaymentPanel.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
@@ -5198,9 +5234,11 @@
       "src/settings/magic/security/OfflinePage.tsx"
     ],
     "Archive": [
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/magic-saas/pages/saas/ops/DataRequests.tsx"
     ],
     "ArchiveRestore": [
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx"
     ],
     "ArrowDown": [
@@ -5301,6 +5339,7 @@
       "src/components/parties/LedgerImpactAmount.tsx",
       "src/components/parties/partyRoleActions.ts",
       "src/components/reports/ReportOverview.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/pages/Daybook.tsx",
       "src/pages/Finance.tsx",
       "src/pages/GlobalSearch.tsx",
@@ -5319,6 +5358,7 @@
       "src/settings/CommerceSettingsPanels.tsx"
     ],
     "Ban": [
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
@@ -5375,6 +5415,8 @@
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/components/parties/PartyOpeningDialog.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
@@ -5398,7 +5440,7 @@
     "Building2": [
       "src/components/layout/TopBar.tsx",
       "src/features/auth/AuthFlowPage.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/saas/SaasShell.tsx",
       "src/settings/SettingsDirectory.tsx",
@@ -5466,6 +5508,7 @@
       "src/components/vendor/VendorPaymentsWorkspace.tsx",
       "src/components/vendor/VendorSourceWorkspace.tsx",
       "src/features/auth/AuthFlowPage.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedMoneyTransferDialog.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
@@ -5506,6 +5549,8 @@
       "src/components/reports/SalesProfitExperiment.tsx",
       "src/components/reports/premium/AdvisorReport.tsx",
       "src/components/sales/SalesMobileLayout.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/magic-saas/components/saas/IdentityChip.tsx",
       "src/magic-saas/components/saas/packages/BuilderBits.tsx",
       "src/magic-saas/components/saas/tenant/SupportTab.tsx",
@@ -5549,6 +5594,8 @@
       "src/components/reports/ReportResults.tsx",
       "src/components/reports/ReportsNav.tsx",
       "src/features/auth/LoginPreviewPage.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/components/saas/tenant/OverviewTab.tsx",
       "src/magic-saas/hisabiq-library/components/AppDateRangePicker.tsx",
@@ -5578,7 +5625,6 @@
     ],
     "Clock": [
       "src/components/parties/PartyDetailResponsive.tsx",
-      "src/integration/ConnectedAppShell.tsx",
       "src/settings/magic/SettingsHome.tsx"
     ],
     "Clock3": [
@@ -5681,6 +5727,7 @@
       "src/components/vendor/VendorTabs.tsx",
       "src/features/auth/AuthFlowPage.tsx",
       "src/features/auth/LoginPreviewPage.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
@@ -5781,6 +5828,7 @@
       "src/components/reports/SalesProfitExperiment.tsx"
     ],
     "FolderCog": [
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx"
     ],
     "FolderOpen": [
@@ -6007,7 +6055,7 @@
       "src/components/ProductThumb.tsx",
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
       "src/settings/SettingsDirectory.tsx",
@@ -6149,6 +6197,7 @@
       "src/components/vendor/VendorV2Cart.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
@@ -6243,7 +6292,7 @@
       "src/components/brand/PrimitivesSection.tsx",
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/saas/SaasShell.tsx"
@@ -6251,7 +6300,7 @@
     "ReceiptText": [
       "src/components/brand/BrandHero.tsx",
       "src/components/parties/PartySourceQuickPreview.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6267,6 +6316,10 @@
       "src/components/finance/CashSessionDetailsDialog.tsx",
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/purchases/ConnectedPurchaseDraftsPanel.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
@@ -6360,6 +6413,9 @@
       "src/components/purchases/PurchaseDraftsMenu.tsx",
       "src/components/vendor/VendorDirectory.tsx",
       "src/components/vendor/VendorMemoPickerDialog.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDaybookWorkspace.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
@@ -6406,7 +6462,7 @@
     ],
     "Settings": [
       "src/components/layout/TopBar.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/customers/Businesses.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6427,7 +6483,8 @@
     ],
     "ShieldCheck": [
       "src/features/auth/AuthFlowPage.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/magic-saas/components/saas/CheckoutDialog.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
@@ -6450,7 +6507,7 @@
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
       "src/components/dashboard/MetricCard.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/magic-saas/pages/saas/TenantWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6540,6 +6597,7 @@
       "src/deletion/SourceDeleteAction.tsx",
       "src/integration/ConnectedCatalogSettingsTab.tsx",
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
@@ -6614,7 +6672,7 @@
     "Users": [
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
       "src/saas/SaasShell.tsx",
@@ -6637,7 +6695,8 @@
       "src/components/layout/CashSessionDialog.tsx",
       "src/components/layout/TopBar.tsx",
       "src/components/parties/partyRoleActions.ts",
-      "src/integration/ConnectedAppShell.tsx",
+      "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedMoneyAccountFormDialog.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
