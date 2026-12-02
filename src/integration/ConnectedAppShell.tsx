@@ -48,6 +48,15 @@ const ConnectedDaybookWorkspace = lazy(() =>
 const ConnectedAuditLedgerWorkspace = lazy(() =>
   import('./ConnectedAuditLedgerWorkspace.tsx').then((m) => ({ default: m.ConnectedAuditLedgerWorkspace })),
 );
+const ConnectedTenantSubscriptionWorkspace = lazy(() =>
+  import('./ConnectedTenantPortalWorkspace.tsx').then((m) => ({ default: m.ConnectedTenantSubscriptionWorkspace })),
+);
+const ConnectedTenantSupportWorkspace = lazy(() =>
+  import('./ConnectedTenantPortalWorkspace.tsx').then((m) => ({ default: m.ConnectedTenantSupportWorkspace })),
+);
+const SubscriptionLifecycleBanner = lazy(() =>
+  import('./ConnectedTenantPortalWorkspace.tsx').then((m) => ({ default: m.SubscriptionLifecycleBanner })),
+);
 
 /**
  * Progressive ConnectedAppShell (D19 / Phases 1B–6B):
@@ -131,6 +140,9 @@ function ConnectedShellFrame() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main id="erp-main" tabIndex={-1} className="min-w-0 flex-1 px-3 py-4 sm:px-4 sm:py-5 lg:px-6">
+          <Suspense fallback={null}>
+            <SubscriptionLifecycleBanner />
+          </Suspense>
           <PageBoundary key={principalKey}>
             <Suspense
               fallback={
@@ -167,6 +179,10 @@ function ConnectedShellFrame() {
                 <ConnectedDaybookWorkspace />
               ) : moduleInfo.id === 'audit-ledger' ? (
                 <ConnectedAuditLedgerWorkspace />
+              ) : moduleInfo.id === 'subscription' ? (
+                <ConnectedTenantSubscriptionWorkspace />
+              ) : moduleInfo.id === 'support' ? (
+                <ConnectedTenantSupportWorkspace />
               ) : (
                 <ConnectedPendingModulePanel
                   label={moduleInfo.label}
