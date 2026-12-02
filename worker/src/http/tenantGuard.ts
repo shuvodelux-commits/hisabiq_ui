@@ -247,37 +247,96 @@ export async function assertPlanUserCapacity(env: WorkerEnv, tenantId: string): 
   }
 }
 
-/**
- * Verifies the caller's own password for step-up operations (role change,
- * disabling/enabling a staff account) with atomic lockout protection in Control D1.
- */
-export async function verifyCallerStepUpPassword(
-  env: WorkerEnv,
-  userId: string,
-  confirmPassword: unknown,
-): Promise<void> {
-  if (typeof confirmPassword !== 'string' || confirmPassword.length < 1 || confirmPassword.length > 200) {
-    throw new DomainError('STEP_UP_REQUIRED', 'Current password confirmation is required', 400, {
-      field: 'confirmPassword',
-    });
+export function requireRawSecretString(
+  raw: unknown,
+  field: string,
+  minLen = 1,
+  maxLen = 200,
+): string {
+  if (typeof raw !== 'string' || raw.length < minLen || raw.length > maxLen) {
+    throw new DomainError('VALIDATION_ERROR', `${field} must be ${minLen}..${maxLen} characters`, 400, { field });
   }
+  return raw;
+}
 
+export async function assertAttemptNotLocked(
+  env: WorkerEnv,
+  attemptKey: string,
+  lockedMessage = 'Too many failed verification attempts. Please wait 15 minutes.',
+): Promise<void> {
   const nowMs = Date.now();
-  const nowIso = new Date(nowMs).toISOString();
-  const attemptKey = `stepup:${userId}`;
-
   const lockRow = await env.CONTROL_DB.prepare(
     'SELECT failed_count, locked_until FROM login_attempts WHERE attempt_key = ?',
   )
     .bind(attemptKey)
     .first<{ failed_count: number; locked_until: string | null }>();
   if (lockRow?.locked_until && Date.parse(lockRow.locked_until) > nowMs) {
-    throw new DomainError(
-      'ACCOUNT_LOCKED',
-      'Too many failed password confirmations. Please wait 15 minutes.',
-      429,
-    );
+    throw new DomainError('ACCOUNT_LOCKED', lockedMessage, 429);
   }
+}
+
+export async function recordAttemptFailureOrLock(
+  env: WorkerEnv,
+  attemptKey: string,
+  lockedMessage = 'Too many failed verification attempts. Please wait 15 minutes.',
+): Promise<void> {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const lockUntilIso = new Date(nowMs + STEPUP_LOCKOUT_MS).toISOString();
+  const updated = await env.CONTROL_DB.prepare(
+    `INSERT INTO login_attempts (attempt_key, failed_count, locked_until, updated_at)
+     VALUES (?, 1, NULL, ?)
+     ON CONFLICT(attempt_key) DO UPDATE SET
+       failed_count = CASE
+         WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until <= excluded.updated_at THEN 1
+         ELSE login_attempts.failed_count + 1
+       END,
+       locked_until = CASE
+         WHEN (
+           CASE
+             WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until <= excluded.updated_at THEN 1
+             ELSE login_attempts.failed_count + 1
+           END
+         ) >= ? THEN ?
+         ELSE NULL
+       END,
+       updated_at = excluded.updated_at
+     RETURNING failed_count`,
+  )
+    .bind(attemptKey, nowIso, STEPUP_MAX_FAILED, lockUntilIso)
+    .first<{ failed_count: number }>();
+
+  if ((updated?.failed_count ?? 0) >= STEPUP_MAX_FAILED) {
+    throw new DomainError('ACCOUNT_LOCKED', lockedMessage, 429);
+  }
+}
+
+export async function clearAttemptLockout(env: WorkerEnv, attemptKey: string): Promise<void> {
+  await env.CONTROL_DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?')
+    .bind(attemptKey)
+    .run();
+}
+
+/**
+ * Verifies the caller's own password for step-up operations (role change,
+ * disabling/enabling a staff account, backup/reset, credential rotation) with atomic lockout protection in Control D1.
+ */
+export async function verifyCallerStepUpPassword(
+  env: WorkerEnv,
+  userId: string,
+  confirmPassword: unknown,
+  opts?: { field?: string; mismatchStatus?: number; mismatchCode?: string },
+): Promise<void> {
+  const field = opts?.field ?? 'confirmPassword';
+  if (typeof confirmPassword !== 'string' || confirmPassword.length < 1 || confirmPassword.length > 200) {
+    throw new DomainError('STEP_UP_REQUIRED', 'Current password confirmation is required', 400, {
+      field,
+    });
+  }
+
+  const attemptKey = `stepup:${userId}`;
+  const lockMsg = 'Too many failed password confirmations. Please wait 15 minutes.';
+  await assertAttemptNotLocked(env, attemptKey, lockMsg);
 
   const user = await env.CONTROL_DB.prepare(
     'SELECT password_hash, status FROM users WHERE id = ?',
@@ -291,43 +350,14 @@ export async function verifyCallerStepUpPassword(
 
   const valid = await verifySecret(confirmPassword, user.password_hash);
   if (!valid) {
-    const lockUntilIso = new Date(nowMs + STEPUP_LOCKOUT_MS).toISOString();
-    const updated = await env.CONTROL_DB.prepare(
-      `INSERT INTO login_attempts (attempt_key, failed_count, locked_until, updated_at)
-       VALUES (?, 1, NULL, ?)
-       ON CONFLICT(attempt_key) DO UPDATE SET
-         failed_count = CASE
-           WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until <= excluded.updated_at THEN 1
-           ELSE login_attempts.failed_count + 1
-         END,
-         locked_until = CASE
-           WHEN (
-             CASE
-               WHEN login_attempts.locked_until IS NOT NULL AND login_attempts.locked_until <= excluded.updated_at THEN 1
-               ELSE login_attempts.failed_count + 1
-             END
-           ) >= ? THEN ?
-           ELSE NULL
-         END,
-         updated_at = excluded.updated_at
-       RETURNING failed_count`,
-    )
-      .bind(attemptKey, nowIso, STEPUP_MAX_FAILED, lockUntilIso)
-      .first<{ failed_count: number }>();
-
-    if ((updated?.failed_count ?? 0) >= STEPUP_MAX_FAILED) {
-      throw new DomainError(
-        'ACCOUNT_LOCKED',
-        'Too many failed password confirmations. Please wait 15 minutes.',
-        429,
-      );
-    }
-    throw new DomainError('INVALID_CONFIRM_PASSWORD', 'Password confirmation did not match', 403, {
-      field: 'confirmPassword',
-    });
+    await recordAttemptFailureOrLock(env, attemptKey, lockMsg);
+    throw new DomainError(
+      opts?.mismatchCode ?? 'INVALID_CONFIRM_PASSWORD',
+      'Password confirmation did not match',
+      opts?.mismatchStatus ?? 403,
+      { field },
+    );
   }
 
-  await env.CONTROL_DB.prepare('DELETE FROM login_attempts WHERE attempt_key = ?')
-    .bind(attemptKey)
-    .run();
+  await clearAttemptLockout(env, attemptKey);
 }

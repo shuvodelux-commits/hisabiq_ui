@@ -1,4 +1,5 @@
 import { DomainError } from '../http/envelope.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import type { PermissionCode } from '../domain/permissions.ts';
 import {
   assertCustomerGroupName,
@@ -1240,6 +1241,7 @@ function insertOpeningJournalSql(
     nowIso: string;
   },
 ): string {
+  assertPeriodOpenTx(sql, params.businessDate, 'record party opening');
   const entryId = generateUlid();
   sql.exec(
     `INSERT INTO journal_entries (id, source_type, source_id, source_number, business_date, created_at)
@@ -1251,6 +1253,7 @@ function insertOpeningJournalSql(
     params.businessDate,
     params.nowIso,
   );
+  touchTenantWriteTx(sql, params.nowIso);
   // Leg 1: Party control account (partySignedMinor)
   sql.exec(
     `INSERT INTO journal_lines (id, entry_id, account_code, amount_signed_minor, party_id, party_role)

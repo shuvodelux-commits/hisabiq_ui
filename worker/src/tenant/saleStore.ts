@@ -21,6 +21,7 @@ import {
 } from '../domain/salesValidation.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import { ensureDefaultLocation } from './catalogStore.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import {
   assertCashDrawerEligibilityTx,
   escapeLike,
@@ -1338,6 +1339,8 @@ export async function postSaleTx(
     const nowIso = new Date().toISOString();
     const todayDate = readTenantBusinessDate(ctx.sql);
     const businessDate = input.businessDate ?? todayDate;
+    assertPeriodOpenTx(ctx.sql, businessDate, 'post sale');
+    touchTenantWriteTx(ctx.sql, nowIso);
     if (input.dueDate && input.dueDate < businessDate) {
       throw new DomainError('VALIDATION_ERROR', 'dueDate cannot be earlier than businessDate', 400, {
         field: 'dueDate',
@@ -2222,6 +2225,8 @@ export function voidSaleTx(
     if (sale.status === 'VOIDED') {
       throw new DomainError('ALREADY_VOIDED', `Invoice ${sale.invoice_no} is already voided`, 409);
     }
+    assertPeriodOpenTx(ctx.sql, sale.business_date, 'void sale');
+    touchTenantWriteTx(ctx.sql, new Date().toISOString());
     if (sale.version !== input.expectedVersion) {
       throw new DomainError(
         'VERSION_CONFLICT',
@@ -2660,6 +2665,8 @@ export async function postSalesReturnTx(
     const nowIso = new Date().toISOString();
     const todayDate = readTenantBusinessDate(ctx.sql);
     const businessDate = input.businessDate ?? todayDate;
+    assertPeriodOpenTx(ctx.sql, businessDate, 'post sale return');
+    touchTenantWriteTx(ctx.sql, nowIso);
     if (businessDate < sale.business_date) {
       throw new DomainError(
         'VALIDATION_ERROR',

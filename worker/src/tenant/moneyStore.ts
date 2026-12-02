@@ -1,4 +1,5 @@
 import { DomainError } from '../http/envelope.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import type { PermissionCode } from '../domain/permissions.ts';
 import {
   canonicalWireAccountCode,
@@ -474,6 +475,7 @@ export function postBalancedJournalTx(
     throw new DomainError('ACCOUNTING_IMBALANCE', 'Journal entry failed double-entry balance check', 500);
   }
 
+  assertPeriodOpenTx(sql, opts.businessDate, `post ${opts.sourceType.toLowerCase()}`);
   const entryId = generateUlid();
   sql.exec(
     `INSERT INTO journal_entries (id, source_type, source_id, source_number, business_date, description, reference, created_at)
@@ -487,6 +489,7 @@ export function postBalancedJournalTx(
     opts.reference,
     opts.nowIso,
   );
+  touchTenantWriteTx(sql, opts.nowIso);
   for (const line of opts.lines) {
     sql.exec(
       `INSERT INTO journal_lines (id, entry_id, account_code, amount_signed_minor, party_id, party_role)
@@ -1590,10 +1593,12 @@ export async function startCashDayTx(
       });
     }
 
+    assertPeriodOpenTx(ctx.sql, input.businessDate, 'open cash session');
     const openingJeRowid = ctx.sql
       .exec<{ m: number }>('SELECT COALESCE(MAX(rowid), 0) AS m FROM journal_entries')
       .one().m;
     const actorName = readActorDisplayName(ctx.sql, actorId);
+    touchTenantWriteTx(ctx.sql, nowIso);
 
     ctx.sql.exec(
       `INSERT INTO cash_sessions (
@@ -1680,6 +1685,8 @@ export async function closeCashDayTx(
     }
 
     const nowIso = new Date().toISOString();
+    assertPeriodOpenTx(ctx.sql, session.business_date, 'close cash session');
+    touchTenantWriteTx(ctx.sql, nowIso);
     const closeId = generateUlid();
     let varianceJeId: string | null = null;
 
@@ -1799,6 +1806,8 @@ export async function reopenCashDayTx(
     if (session.status !== 'CLOSED') {
       throw new DomainError('SESSION_NOT_CLOSED', 'Only a closed cash session can be reopened', 409);
     }
+    assertPeriodOpenTx(ctx.sql, session.business_date, 'reopen cash day');
+    touchTenantWriteTx(ctx.sql, new Date().toISOString());
 
     const otherOpen = ctx.sql
       .exec<{ id: string }>("SELECT id FROM cash_sessions WHERE status = 'OPEN' AND id != ? LIMIT 1", sessionId)

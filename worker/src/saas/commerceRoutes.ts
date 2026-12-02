@@ -182,6 +182,7 @@ export function createSaasCommerceRoutes(): Hono<{
     const canViewDiagnostics = hasStaffPermission(op.assignments, 'support.diagnostics', tenantId);
 
     let diagnostics: Record<string, unknown> | null = null;
+    let usageTelemetry: Array<Record<string, unknown>> = [];
     if (canViewDiagnostics) {
       try {
         const stub = c.env.TENANT.get(c.env.TENANT.idFromName(tenantId));
@@ -190,6 +191,17 @@ export function createSaasCommerceRoutes(): Hono<{
       } catch {
         diagnostics = null;
       }
+      const usageRows = await c.env.CONTROL_DB.prepare(
+        `SELECT usage_date, monthly_invoices, active_products, active_users,
+                sqlite_size_bytes, storage_used_mb, daily_write_ops, free_tier_alert, alert_reason, updated_at
+         FROM tenant_usage_daily
+         WHERE tenant_id = ?
+         ORDER BY usage_date DESC
+         LIMIT 14`,
+      )
+        .bind(tenantId)
+        .all();
+      usageTelemetry = usageRows.results;
     }
 
     return c.json({
@@ -201,6 +213,7 @@ export function createSaasCommerceRoutes(): Hono<{
         invoices: canViewInvoices ? invoices.results : [],
         tickets: canViewTickets ? tickets.results : [],
         diagnostics,
+        usageTelemetry,
       },
     });
   });

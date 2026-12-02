@@ -19,6 +19,7 @@ import {
   type PurchaseStatus,
 } from '../domain/purchaseValidation.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import {
   assertCashDrawerEligibilityTx,
   escapeLike,
@@ -1191,6 +1192,8 @@ export async function postPurchaseTx(
     const businessDate = input.businessDate ?? readTenantBusinessDate(ctx.sql);
     const defaultLoc = readDefaultLocation(ctx.sql);
     const nowIso = new Date().toISOString();
+    assertPeriodOpenTx(ctx.sql, businessDate, 'post purchase');
+    touchTenantWriteTx(ctx.sql, nowIso);
     const warnings: string[] = [];
 
     // Resolve all payment accounts and check MOD-005 cash drawer eligibility
@@ -2064,6 +2067,8 @@ export function voidPurchaseTx(
     if (purchase.status === 'VOIDED') {
       throw new DomainError('ALREADY_VOIDED', 'Purchase has already been voided', 409);
     }
+    assertPeriodOpenTx(ctx.sql, purchase.business_date, 'void purchase');
+    touchTenantWriteTx(ctx.sql, new Date().toISOString());
 
     // Guard 1: No purchase returns may exist
     const retCount = ctx.sql
@@ -2448,6 +2453,8 @@ export async function postPurchaseReturnTx(
 
     const businessDate = input.businessDate ?? readTenantBusinessDate(ctx.sql);
     const nowIso = new Date().toISOString();
+    assertPeriodOpenTx(ctx.sql, businessDate, 'post purchase return');
+    touchTenantWriteTx(ctx.sql, nowIso);
     const defaultLoc = readDefaultLocation(ctx.sql);
 
     let receiptAccount: MoneyAccountRow | null = null;

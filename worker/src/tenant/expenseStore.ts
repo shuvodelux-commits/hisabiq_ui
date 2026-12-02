@@ -12,6 +12,7 @@ import {
   type ExpenseStatus,
 } from '../domain/expenseOpsValidation.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
+import { assertPeriodOpenTx } from './backupPeriodStore.ts';
 import {
   assertCashDrawerEligibilityTx,
   escapeLike,
@@ -1041,6 +1042,7 @@ export function voidExpenseTx(
 
     const today = readTenantBusinessDate(ctx.sql);
     const now = new Date().toISOString();
+    assertPeriodOpenTx(ctx.sql, existing.business_date, 'void expense');
 
     const payments = ctx.sql
       .exec<{ account_id: string; business_date: string; amount_minor: number }>(
@@ -1060,6 +1062,7 @@ export function voidExpenseTx(
       journalLines.push({ accountCode: 'EXPENSE_PAYABLE', amountSignedMinor: existing.due_minor });
     }
     for (const p of payments) {
+      assertPeriodOpenTx(ctx.sql, p.business_date, 'void expense payment');
       const account = ctx.sql
         .exec<MoneyAccountRow>(
           `SELECT id, name, type, gl_account_code, is_drawer, status, opening_amount_minor, opening_date, version
