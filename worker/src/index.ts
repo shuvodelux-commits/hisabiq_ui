@@ -16,6 +16,10 @@ import { createSalesRoutes } from './sales/routes.ts';
 import { createPurchasesRoutes } from './purchases/routes.ts';
 import { createExpensesRoutes } from './expenses/routes.ts';
 import { createOpsRoutes } from './ops/routes.ts';
+import { createSaasAuthRoutes } from './saas/authRoutes.ts';
+import { createSaasCommerceRoutes } from './saas/commerceRoutes.ts';
+import { createSaasOpsRoutes } from './saas/opsRoutes.ts';
+import { createTenantPortalRoutes } from './saas/tenantPortalRoutes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
@@ -26,7 +30,7 @@ app.get('/api/v1/health', (c) =>
     data: {
       ok: true,
       runtime: 'cloudflare-workers',
-      phase: 6,
+      phase: 8,
     },
   }),
 );
@@ -44,6 +48,10 @@ app.route('/', createSalesRoutes());
 app.route('/', createPurchasesRoutes());
 app.route('/', createExpensesRoutes());
 app.route('/', createOpsRoutes());
+app.route('/', createSaasAuthRoutes());
+app.route('/', createSaasCommerceRoutes());
+app.route('/', createSaasOpsRoutes());
+app.route('/', createTenantPortalRoutes());
 
 app.all('/api/*', (c) =>
   c.json(buildErrorEnvelope('NOT_FOUND', `API endpoint not found: ${c.req.path}`), 404),

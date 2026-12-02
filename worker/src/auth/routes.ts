@@ -494,6 +494,9 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
   // POST /api/v1/auth/pin — authenticated 6-digit PIN setup / update
   router.post('/api/v1/auth/pin', requireAuth, async (c) => {
     const auth = c.get('auth');
+    if (auth.sup) {
+      throw new DomainError('FORBIDDEN', 'Support sessions cannot modify account security credentials', 403);
+    }
     const body = await readJsonBody(c.req.raw);
     const newPin = typeof body.newPin === 'string' ? body.newPin : '';
     const currentPin = typeof body.currentPin === 'string' ? body.currentPin : undefined;
@@ -786,6 +789,9 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
   // GET /api/v1/auth/tenants — list active business memberships for the authenticated active user
   router.get('/api/v1/auth/tenants', requireAuth, async (c) => {
     const auth = c.get('auth');
+    if (auth.sup) {
+      throw new DomainError('FORBIDDEN', 'Support sessions cannot enumerate other tenant memberships', 403);
+    }
     const userRow = await c.env.CONTROL_DB.prepare('SELECT status FROM users WHERE id = ?')
       .bind(auth.sub)
       .first<{ status: string }>();
@@ -823,6 +829,9 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
   // POST /api/v1/auth/switch-tenant — revoke previous session family & issue fresh tenant-scoped session
   router.post('/api/v1/auth/switch-tenant', requireAuth, async (c) => {
     const auth = c.get('auth');
+    if (auth.sup) {
+      throw new DomainError('FORBIDDEN', 'Support sessions cannot switch tenants or mint unrestricted sessions', 403);
+    }
     const body = await readJsonBody(c.req.raw);
     const targetTenantId = typeof body.tenantId === 'string' ? body.tenantId.trim() : '';
     if (!isUlid(targetTenantId)) {
