@@ -3659,6 +3659,28 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedSaasControlCenter.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedSaasControlCenter"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedSaasOpsPanels.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedSaasSubscriptionsPanel",
+        "ConnectedSaasInvoicesPanel",
+        "ConnectedSaasRefundsPanel",
+        "ConnectedSaasCatalogPanel",
+        "ConnectedSaasTicketsPanel",
+        "ConnectedSaasSmsPanel",
+        "ConnectedSaasSimpleResourcePanel"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedSalesWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -3679,6 +3701,16 @@
       "kind": "authored-ui",
       "exports": [
         "ConnectedStockAdjustmentDialog"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedTenantPortalWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "SubscriptionLifecycleBanner",
+        "ConnectedTenantSubscriptionWorkspace",
+        "ConnectedTenantSupportWorkspace"
       ],
       "reexports": []
     },
@@ -5199,6 +5231,7 @@
   ],
   "icons": {
     "Activity": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/settings/magic/settingsSections.ts"
     ],
     "AlertCircle": [
@@ -5226,6 +5259,7 @@
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/RequestChangeDialog.tsx",
       "src/magic-saas/components/saas/billing/VerifyPaymentDialog.tsx",
       "src/magic-saas/components/saas/packages/BuilderBits.tsx",
@@ -5380,6 +5414,7 @@
     ],
     "BarChart3": [
       "src/components/reports/SalesProfitExperiment.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Expenses.tsx",
       "src/saas/SaasShell.tsx"
@@ -5419,6 +5454,7 @@
       "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Accounts.tsx",
       "src/pages/Finance.tsx",
@@ -5441,6 +5477,7 @@
       "src/components/layout/TopBar.tsx",
       "src/features/auth/AuthFlowPage.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/saas/SaasShell.tsx",
       "src/settings/SettingsDirectory.tsx",
@@ -5513,6 +5550,8 @@
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/billing/VerifyPaymentDialog.tsx",
       "src/magic-saas/components/saas/packages/BuilderBits.tsx",
       "src/magic-saas/components/saas/tenant/SignalsPanel.tsx",
@@ -5659,6 +5698,8 @@
       "src/pages/Sales.tsx"
     ],
     "CreditCard": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/saas/SaasShell.tsx",
       "src/settings/TenantSettingsHub.tsx",
       "src/settings/magic/settingsSections.ts"
@@ -5667,6 +5708,7 @@
       "src/settings/magic/invoice/InvoiceStudio.tsx"
     ],
     "Database": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/settings/SettingsDirectory.tsx",
       "src/settings/TenantSettingsHub.tsx",
       "src/settings/TenantSettingsPage.tsx",
@@ -5798,6 +5840,7 @@
       "src/components/pos/SaleTemplatesMenu.tsx",
       "src/components/reports/BusinessReview.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/revenue/Subscriptions.tsx",
       "src/navigation/erpNavigation.ts",
@@ -5864,6 +5907,9 @@
     "Hash": [
       "src/settings/CommerceSettingsPanels.tsx"
     ],
+    "HelpCircle": [
+      "src/integration/ConnectedTenantPortalWorkspace.tsx"
+    ],
     "History": [
       "src/components/parties/VendorCorrectionDialog.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
@@ -5900,6 +5946,7 @@
     ],
     "KeyRound": [
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/SupportAccessQueue.tsx",
       "src/settings/AccountSecuritySettings.tsx"
@@ -5931,6 +5978,7 @@
     ],
     "LayoutDashboard": [
       "src/components/brand/BrandHero.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/navigation/erpNavigation.ts",
       "src/saas/SaasShell.tsx"
     ],
@@ -5939,6 +5987,8 @@
     ],
     "LifeBuoy": [
       "src/components/layout/Sidebar.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/customers/Businesses.tsx",
       "src/saas/SaasShell.tsx",
@@ -5992,6 +6042,7 @@
     ],
     "LogOut": [
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
     "Mail": [
@@ -6004,6 +6055,7 @@
       "src/components/parties/PartyDetailResponsive.tsx"
     ],
     "Megaphone": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/saas/SaasShell.tsx"
     ],
@@ -6015,6 +6067,7 @@
     "MessageSquare": [
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/pages/saas/ops/Tickets.tsx",
       "src/magic-saas/pages/saas/revenue/Subscriptions.tsx",
       "src/saas/SaasShell.tsx"
@@ -6057,6 +6110,7 @@
       "src/components/brand/PrimitivesSection.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/navigation/erpNavigation.ts",
       "src/settings/SettingsDirectory.tsx",
       "src/settings/TenantSettingsPage.tsx",
@@ -6294,6 +6348,7 @@
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/saas/SaasShell.tsx"
     ],
@@ -6309,7 +6364,8 @@
     ],
     "RefreshCcw": [
       "src/components/parties/LedgerImpactAmount.tsx",
-      "src/components/parties/LedgerTableResponsive.tsx"
+      "src/components/parties/LedgerTableResponsive.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx"
     ],
     "RefreshCw": [
       "src/components/accounts/BankEntryTab.tsx",
@@ -6463,6 +6519,7 @@
     "Settings": [
       "src/components/layout/TopBar.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/customers/Businesses.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6479,12 +6536,15 @@
     "ShieldAlert": [
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
     "ShieldCheck": [
       "src/features/auth/AuthFlowPage.tsx",
       "src/integration/ConnectedAuditLedgerWorkspace.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/CheckoutDialog.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
@@ -6674,6 +6734,7 @@
       "src/components/brand/PrimitivesSection.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/navigation/erpNavigation.ts",
       "src/saas/SaasShell.tsx",
       "src/settings/AccountSecuritySettings.tsx",
@@ -6720,6 +6781,7 @@
       "src/settings/magic/settingsSections.ts"
     ],
     "Wrench": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Warranty.tsx"
     ],
@@ -6759,6 +6821,8 @@
       "src/settings/ui.tsx"
     ],
     "XCircle": [
+      "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/billing/VerifyPaymentDialog.tsx",
       "src/magic-saas/pages/saas/SmsAdmin.tsx",
       "src/magic-saas/pages/saas/admin/Announcements.tsx",

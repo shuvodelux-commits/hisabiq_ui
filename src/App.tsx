@@ -66,6 +66,10 @@ const MagicPlatformReports = lazy(() => import('./magic-saas/pages/saas/admin/Pl
 const MagicAuditLog = lazy(() => import('./magic-saas/pages/saas/AuditLog').then(m => ({ default: m.AuditLog })));
 const MagicPlatformSettings = lazy(() => import('./magic-saas/pages/saas/admin/PlatformSettings').then(m => ({ default: m.PlatformSettings })));
 
+const ConnectedSaasControlCenter = lazy(() =>
+  import('./integration/ConnectedSaasControlCenter.tsx').then((m) => ({ default: m.ConnectedSaasControlCenter })),
+);
+
 export function App() {
   const { resolvedTheme } = useTheme();
   const integrationMode = readIntegrationMode((import.meta as ImportMeta & { env?: { VITE_HISABIQ_INTEGRATION_MODE?: string } }).env?.VITE_HISABIQ_INTEGRATION_MODE);
@@ -84,7 +88,7 @@ export function App() {
         <Route path="/recovery" element={<ConnectedWorkspaceGate><PageBoundary><RecoveryPreviewPage /></PageBoundary></ConnectedWorkspaceGate>} />
         <Route path="/forgot-password" element={<Navigate to="/recovery" replace />} />
         <Route path="/login/recovery" element={<Navigate to="/recovery" replace />} />
-        <Route path="/saas" element={<ConnectedWorkspaceGate><MagicSaasEntry /></ConnectedWorkspaceGate>}>
+        <Route path="/saas" element={integrationMode === 'connected' ? <Suspense fallback={null}><ConnectedSaasControlCenter /></Suspense> : <ConnectedWorkspaceGate><MagicSaasEntry /></ConnectedWorkspaceGate>}>
           <Route index element={<Navigate to="home" replace />} />
           <Route path="home" element={<MagicMyWork />} />
           <Route path="tenants" element={<MagicBusinesses />} />
