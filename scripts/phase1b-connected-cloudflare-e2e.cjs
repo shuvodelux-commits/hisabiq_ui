@@ -203,16 +203,16 @@ async function main() {
     assert.equal(await page.getByText('Gate Valve').count(), 0);
     await page.keyboard.press('Escape');
 
-    // 4. GlobalSearchBox shows zero preview records in connected mode
+    // 4. GlobalSearchBox queries live backend and shows zero preview records in connected mode
     const searchInput = page.locator('header input[type="search"], header input[role="combobox"], header input[placeholder*="Search"]').first();
     await searchInput.click();
     await searchInput.fill('Rahman');
-    await page.getByText(/Live search connects in Phase 6/i).waitFor({ timeout: 5_000 });
+    await page.getByText(/No matching records/i).waitFor({ timeout: 5_000 });
     assert.equal(await page.getByText('Rahman Hardware').count(), 0);
     await page.keyboard.press('Escape');
 
-    // 5. Unbuilt module (/app/expenses) and unknown route (/app/unknown-route) render honest pending panel
-    await page.goto(`${BASE_URL}/#/app/expenses`);
+    // 5. Unbuilt module (/app/quotations) and unknown route (/app/unknown-route) render honest pending panel
+    await page.goto(`${BASE_URL}/#/app/quotations`);
     await page.locator('[data-connected-pending-module]').waitFor({ timeout: 10_000 });
     await page.goto(`${BASE_URL}/#/app/unknown-route`);
     await page.locator('[data-connected-pending-module]').waitFor({ timeout: 10_000 });

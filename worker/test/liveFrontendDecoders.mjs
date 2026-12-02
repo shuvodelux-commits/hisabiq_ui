@@ -49,3 +49,15 @@ export { decodePurchaseList, decodePurchase } from '../../src/integration/purcha
 export { decodePurchaseDraft, decodePurchaseDraftList } from '../../src/integration/purchase-drafts.ts';
 export { decodePurchaseReturnHistory } from '../../src/integration/purchase-return-history.ts';
 export { decodeSupplierPaymentEnvelope, decodeSupplierPaymentList } from '../../src/integration/money-writes.ts';
+export {
+  decodeExpenseCategoryEnvelope,
+  decodeExpenseCategoryListEnvelope,
+  decodeExpenseList,
+  decodeExpenseDetailEnvelope,
+} from '../../src/integration/expenses.ts';
+export {
+  decodeDashboardSummaryEnvelope,
+  decodeDaybook,
+  decodeAuditLedger,
+  decodeGlobalSearchEnvelope,
+} from '../../src/integration/ops.ts';

@@ -293,4 +293,26 @@ export declare function decodeSupplierPaymentList(raw: unknown): {
   data: Array<Record<string, unknown>>;
   page: { nextCursor: string | null; hasMore: boolean };
 };
+export declare function decodeExpenseCategoryEnvelope(raw: unknown): { data: Record<string, unknown> };
+export declare function decodeExpenseCategoryListEnvelope(raw: unknown): { data: Array<Record<string, unknown>> };
+export declare function decodeExpenseList(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+  summary: Record<string, unknown>;
+};
+export declare function decodeExpenseDetailEnvelope(raw: unknown): {
+  data: Record<string, unknown> & { payments: Array<Record<string, unknown>> };
+};
+export declare function decodeDashboardSummaryEnvelope(raw: unknown): { data: Record<string, unknown> };
+export declare function decodeDaybook(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+  summary: Record<string, unknown>;
+};
+export declare function decodeAuditLedger(raw: unknown): {
+  data: Array<Record<string, unknown>>;
+  page: { nextCursor: string | null; hasMore: boolean };
+  summary: { totalMatching: number };
+};
+export declare function decodeGlobalSearchEnvelope(raw: unknown): { data: Record<string, unknown> };
 

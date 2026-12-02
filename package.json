@@ -27,6 +27,7 @@
     "test:e2e:phase4d": "node scripts/phase4d-connected-money-cash-counter-e2e.cjs",
     "test:e2e:phase5c": "node scripts/phase5c-connected-pos-sales-e2e.cjs",
     "test:e2e:phase5d": "node scripts/phase5d-connected-purchases-e2e.cjs",
+    "test:e2e:phase6b": "node scripts/phase6b-connected-expenses-ops-e2e.cjs",
     "test:theme": "node scripts/theme-browser.cjs",
     "test:sidebar-target-size": "node scripts/deep-sidebar-target-size-browser.cjs",
     "test:saas": "node scripts/saas-browser.cjs",

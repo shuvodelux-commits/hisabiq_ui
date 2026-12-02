@@ -17,6 +17,16 @@ import { generateUlid } from '../src/domain/ulid.ts';
 import type { WorkerEnv } from '../src/env.ts';
 import { TENANT_MIGRATIONS } from '../src/tenant/migrations.ts';
 import type { TenantDO } from '../src/tenant/TenantDO.ts';
+import {
+  decodeAuditLedger,
+  decodeDashboardSummaryEnvelope,
+  decodeDaybook,
+  decodeExpenseCategoryEnvelope,
+  decodeExpenseCategoryListEnvelope,
+  decodeExpenseDetailEnvelope,
+  decodeExpenseList,
+  decodeGlobalSearchEnvelope,
+} from './liveFrontendDecoders.mjs';
 
 const workerEnv = env as unknown as WorkerEnv;
 const workerExports = exports as unknown as {
@@ -1811,5 +1821,32 @@ describe('Phase 6A: Expenses (MOD-012 / D07), Dashboard (MOD-015), Daybook, Audi
     );
     expect(dbFiltered.status).toBe(200);
     expect(dbFiltered.json.data.length).toBeGreaterThanOrEqual(1);
+
+    // 6. Live Frontend Contract Decoders (D20): verify real Worker HTTP payloads pass every Phase 6B decoder strictly
+    const liveCats = await apiJson<unknown>('GET', '/api/v1/expenses/categories?includeArchived=true', owner.accessToken);
+    expect(decodeExpenseCategoryListEnvelope(liveCats.json).data.length).toBeGreaterThanOrEqual(10);
+
+    const liveCatCreate = await apiJson<unknown>('POST', '/api/v1/expenses/categories', owner.accessToken, {
+      name: 'Decoder Check Cat',
+    });
+    expect(liveCatCreate.status).toBe(201);
+    expect(decodeExpenseCategoryEnvelope(liveCatCreate.json).data.name).toBe('Decoder Check Cat');
+
+    const liveExpList = await apiJson<unknown>('GET', '/api/v1/expenses', owner.accessToken);
+    expect(decodeExpenseList(liveExpList.json).data.length).toBeGreaterThanOrEqual(1);
+
+    const liveExpDetail = await apiJson<unknown>('GET', `/api/v1/expenses/${bankExp.json.data.id}`, owner.accessToken);
+    expect(decodeExpenseDetailEnvelope(liveExpDetail.json).data.payments.length).toBe(1);
+
+    const liveOwnerDash = await apiJson<unknown>('GET', '/api/v1/dashboard/summary', owner.accessToken);
+    expect(liveOwnerDash.status).toBe(200);
+    const decodedOwnerDash = decodeDashboardSummaryEnvelope(liveOwnerDash.json).data;
+    expect(decodedOwnerDash.moneyBalances).toBeTruthy();
+    expect(decodedOwnerDash.inventoryAlerts).toBeTruthy();
+    expect(decodedOwnerDash.expensesToday).toBeTruthy();
+    expect(decodeDashboardSummaryEnvelope(dashBuyer.json).data.purchasesToday).toBeTruthy();
+    expect(decodeDaybook(dbFiltered.json).data.length).toBeGreaterThanOrEqual(1);
+    expect(decodeAuditLedger(auditFiltered.json).summary.totalMatching).toBeGreaterThanOrEqual(1);
+    expect(decodeGlobalSearchEnvelope(wildcardProd.json).data.query).toBe('Sugar_50%');
   });
 });

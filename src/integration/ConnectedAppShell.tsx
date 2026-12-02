@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Building2, Clock, Package, Receipt, ReceiptText, ShieldCheck, ShoppingCart, Settings as SettingsIcon, Users, Wallet } from 'lucide-react';
 import { Sidebar } from '../components/layout/Sidebar';
 import { TopBar } from '../components/layout/TopBar';
 import { CashSessionDialog } from '../components/layout/CashSessionDialog';
@@ -12,11 +11,10 @@ import { CashSessionProvider } from '../contexts/CashSessionContext';
 import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import { resolveConnectedModule } from './moduleRegistry.ts';
-import { hasAnyPartiesAccess } from './party-writes.ts';
-import { hasAnyMoneyAccess } from './money-writes.ts';
-import { hasAnyPosAccess, hasAnySalesAccess } from './sales-writes.ts';
-import { hasAnyPurchasesAccess } from './purchase-writes.ts';
 
+const ConnectedDashboardWorkspace = lazy(() =>
+  import('./ConnectedDashboardWorkspace.tsx').then((m) => ({ default: m.ConnectedDashboardWorkspace })),
+);
 const ConnectedSettingsWorkspace = lazy(() =>
   import('./ConnectedSettingsWorkspace.tsx').then((m) => ({ default: m.ConnectedSettingsWorkspace })),
 );
@@ -41,9 +39,18 @@ const ConnectedPurchasesWorkspace = lazy(() =>
 const ConnectedPurchaseEditorWorkspace = lazy(() =>
   import('./ConnectedPurchaseEditorWorkspace.tsx').then((m) => ({ default: m.ConnectedPurchaseEditorWorkspace })),
 );
+const ConnectedExpensesWorkspace = lazy(() =>
+  import('./ConnectedExpensesWorkspace.tsx').then((m) => ({ default: m.ConnectedExpensesWorkspace })),
+);
+const ConnectedDaybookWorkspace = lazy(() =>
+  import('./ConnectedDaybookWorkspace.tsx').then((m) => ({ default: m.ConnectedDaybookWorkspace })),
+);
+const ConnectedAuditLedgerWorkspace = lazy(() =>
+  import('./ConnectedAuditLedgerWorkspace.tsx').then((m) => ({ default: m.ConnectedAuditLedgerWorkspace })),
+);
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–5D):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–6B):
  * Mounts the real HisabIQ Sidebar + TopBar + live CashSessionProvider once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or preview CashSessionStore).
@@ -133,7 +140,7 @@ function ConnectedShellFrame() {
               }
             >
               {moduleInfo.id === 'dashboard' ? (
-                <ConnectedDashboardOverview />
+                <ConnectedDashboardWorkspace />
               ) : moduleInfo.id === 'settings' ? (
                 <ConnectedSettingsWorkspace embedded />
               ) : moduleInfo.id === 'products' ? (
@@ -154,6 +161,12 @@ function ConnectedShellFrame() {
                 ) : (
                   <ConnectedPurchasesWorkspace />
                 )
+              ) : moduleInfo.id === 'expenses' ? (
+                <ConnectedExpensesWorkspace />
+              ) : moduleInfo.id === 'daybook' ? (
+                <ConnectedDaybookWorkspace />
+              ) : moduleInfo.id === 'audit-ledger' ? (
+                <ConnectedAuditLedgerWorkspace />
               ) : (
                 <ConnectedPendingModulePanel
                   label={moduleInfo.label}
@@ -176,186 +189,6 @@ function hasAnySettingsAccess(permissions: readonly string[]): boolean {
     permissions.includes('user.account.view') ||
     permissions.includes('user.role.view') ||
     permissions.includes('sale.invoice.view')
-  );
-}
-
-function hasAnyProductsAccess(permissions: readonly string[]): boolean {
-  return (
-    permissions.includes('catalog.product.view') ||
-    permissions.includes('inventory.stock.view') ||
-    permissions.includes('catalog.unit.manage') ||
-    permissions.includes('catalog.brand.manage') ||
-    permissions.includes('catalog.category.manage')
-  );
-}
-
-function ConnectedDashboardOverview() {
-  const { snapshot } = useSession();
-  const { text } = useUiCopy();
-  const navigate = useNavigate();
-  if (snapshot.status !== 'authenticated') return null;
-  const canOpenPos = hasAnyPosAccess(snapshot.permissions);
-  const canOpenSales = hasAnySalesAccess(snapshot.permissions);
-  const canOpenPurchases = hasAnyPurchasesAccess(snapshot.permissions);
-  const canOpenSettings = hasAnySettingsAccess(snapshot.permissions);
-  const canOpenProducts = hasAnyProductsAccess(snapshot.permissions);
-  const canOpenParties = hasAnyPartiesAccess(snapshot.permissions);
-  const canOpenFinance = hasAnyMoneyAccess(snapshot.permissions);
-
-  return (
-    <section
-      aria-label={text('Live business workspace', 'লাইভ ব্যবসার ওয়ার্কস্পেস')}
-      data-connected-dashboard=""
-      className="mx-auto max-w-4xl space-y-5"
-    >
-      <header className="rounded-xl border border-border bg-card p-5 shadow-card">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
-              <ShieldCheck className="size-4" aria-hidden="true" />
-              {text('Connected live workspace · Isolated database active', 'সংযুক্ত লাইভ ওয়ার্কস্পেস · আলাদা ডেটাবেস চালু')}
-            </p>
-            <h1 className="text-xl font-semibold text-ink">{snapshot.businessName}</h1>
-            <p className="text-[13px] text-ink-500">
-              {snapshot.displayName} · {snapshot.roleName} · {snapshot.username}
-            </p>
-          </div>
-          {(canOpenPos || canOpenSales || canOpenPurchases || canOpenProducts || canOpenParties || canOpenFinance || canOpenSettings) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {canOpenPos && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/pos')}
-                >
-                  <ShoppingCart className="size-4" aria-hidden="true" />
-                  {text('POS / New Sale', 'পিওএস / নতুন বিক্রি')}
-                </Button>
-              )}
-              {canOpenSales && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/sales')}
-                >
-                  <Receipt className="size-4" aria-hidden="true" />
-                  {text('Sales & Returns', 'বিক্রি ও রিটার্ন')}
-                </Button>
-              )}
-              {canOpenPurchases && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/purchases')}
-                >
-                  <ReceiptText className="size-4" aria-hidden="true" />
-                  {text('Purchases & Returns', 'ক্রয় ও রিটার্ন')}
-                </Button>
-              )}
-              {canOpenProducts && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/products')}
-                >
-                  <Package className="size-4" aria-hidden="true" />
-                  {text('Products & Inventory', 'পণ্য ও স্টক')}
-                </Button>
-              )}
-              {canOpenParties && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/parties')}
-                >
-                  <Users className="size-4" aria-hidden="true" />
-                  {text('Parties & Ledgers', 'পার্টি ও লেজার')}
-                </Button>
-              )}
-              {canOpenFinance && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/finance')}
-                >
-                  <Wallet className="size-4" aria-hidden="true" />
-                  {text('Finance & Counter', 'ফাইন্যান্স ও কাউন্টার')}
-                </Button>
-              )}
-              {canOpenSettings && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => navigate('/app/settings')}
-                >
-                  <SettingsIcon className="size-4" aria-hidden="true" />
-                  {text('Business settings', 'ব্যবসার সেটিংস')}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card p-4 shadow-card">
-          <div className="flex items-center gap-2 text-xs font-medium text-ink-500">
-            <Building2 className="size-4 text-teal-600" aria-hidden="true" />
-            {text('Business environment', 'ব্যবসার তথ্য')}
-          </div>
-          <dl className="mt-3 space-y-2 text-[13px]">
-            <div className="flex justify-between gap-2">
-              <dt className="text-ink-500">{text('Timezone', 'সময় অঞ্চল')}</dt>
-              <dd className="font-medium text-ink">{snapshot.timezone}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-ink-500">{text('Role', 'ভূমিকা')}</dt>
-              <dd className="font-medium text-ink">{snapshot.roleName}</dd>
-            </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-ink-500">{text('Granted permissions', 'অনুমতি সংখ্যা')}</dt>
-              <dd className="font-medium text-ink">{snapshot.permissions.length}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-4 shadow-card">
-          <div className="flex items-center gap-2 text-xs font-medium text-ink-500">
-            <Clock className="size-4 text-teal-600" aria-hidden="true" />
-            {text('Active plan features', 'চালু সুবিধাসমূহ')}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {snapshot.features.map((feature) => (
-              <span
-                key={feature}
-                className="rounded-md border border-border bg-ink-50 px-2 py-0.5 text-[11px] font-medium text-ink-700"
-              >
-                {feature}
-              </span>
-            ))}
-          </div>
-          <p className="mt-3 text-xs text-ink-500">
-            {text(
-              'Demo data is disabled in live mode. Operational KPIs and modules activate progressively across Phases 2–6.',
-              'লাইভ মোডে নমুনা তথ্য বন্ধ আছে। ধাপে ধাপে (ফেজ ২–৬) সব মডিউল সংযুক্ত হবে।',
-            )}
-          </p>
-        </div>
-      </div>
-    </section>
   );
 }
 
