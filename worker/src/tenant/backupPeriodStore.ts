@@ -11,7 +11,7 @@ import { ensureDefaultExpenseCategories } from './expenseStore.ts';
  * Versioned SHA-256 Backup/Inspect/Restore/Reset, and Daily Usage Telemetry Store.
  */
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 export interface PeriodActor {
   userId: string;
@@ -173,6 +173,11 @@ export const BACKUP_TABLES_PARENT_FIRST = [
   'expense_payments',
   'stock_movements',
   'accounting_periods',
+  'recycle_bin_entries',
+  'offline_devices',
+  'offline_device_users',
+  'sync_applied_ops',
+  'sync_conflicts',
   'audit_events',
 ] as const;
 
@@ -184,6 +189,11 @@ const BACKUP_TABLE_SET = new Set<string>(BACKUP_TABLES_PARENT_FIRST);
  * backup_history, and backup_secret_hash.
  */
 const RESET_WIPE_TABLES_CHILD_FIRST = [
+  'sync_conflicts',
+  'sync_applied_ops',
+  'offline_device_users',
+  'offline_devices',
+  'recycle_bin_entries',
   'expense_payments',
   'expenses',
   'expense_categories',
@@ -243,6 +253,8 @@ const RESET_SEQUENCE_KEYS = [
   'pay_seq',
   'adj_seq',
   'opn_seq',
+  'offline_device_seq',
+  'sync_server_seq',
 ];
 
 function getMetaValue(sql: SqlStorage, key: string): string {
@@ -799,6 +811,37 @@ export function restoreTenantSnapshotTx(
   if (preservedTenantId) setMetaValue(sql, 'tenant_id', preservedTenantId);
   setMetaValue(sql, 'backup_secret_hash', preservedSecretHash);
 
+  // If restoring an older schema archive (e.g. v10), backfill Migration 11 system-role offline.* permissions so Owner/Manager/Cashier aren't locked out of MOD-020
+  if (archive.payload.schemaVersion < CURRENT_SCHEMA_VERSION) {
+    sql.exec(
+      `INSERT OR IGNORE INTO role_permissions (role_id, permission_code)
+       SELECT r.id, p.code FROM roles r
+       JOIN (
+         SELECT 'offline.device.view' AS code UNION ALL
+         SELECT 'offline.device.manage' UNION ALL
+         SELECT 'offline.sync.push' UNION ALL
+         SELECT 'offline.conflict.resolve'
+       ) p ON r.code = 'owner'`,
+    );
+    sql.exec(
+      `INSERT OR IGNORE INTO role_permissions (role_id, permission_code)
+       SELECT r.id, p.code FROM roles r
+       JOIN (
+         SELECT 'offline.device.view' AS code UNION ALL
+         SELECT 'offline.sync.push' UNION ALL
+         SELECT 'offline.conflict.resolve'
+       ) p ON r.code = 'manager'`,
+    );
+    sql.exec(
+      `INSERT OR IGNORE INTO role_permissions (role_id, permission_code)
+       SELECT r.id, p.code FROM roles r
+       JOIN (
+         SELECT 'offline.device.view' AS code UNION ALL
+         SELECT 'offline.sync.push'
+       ) p ON r.code = 'cashier'`,
+    );
+  }
+
   const nowIso = new Date().toISOString();
   touchTenantWriteTx(sql, nowIso);
   recordBackupHistoryTx(sql, {
@@ -846,11 +889,12 @@ export function resetTenantBusinessTx(
   // Remove non-system custom GL accounts (e.g. deleted custom bank/MFS accounts)
   sql.exec('DELETE FROM accounts_gl WHERE is_system = 0');
 
-  // Clear period lock, reset all canonical document sequences to 0, barcode_seq to 100000, and allow unit re-seeding
+  // Clear period lock, reset all canonical document sequences to 0, barcode_seq to 100000, offline_invoice_block_next to 1, and allow unit re-seeding
   setMetaValue(sql, 'locked_through_date', '');
   for (const seqKey of RESET_SEQUENCE_KEYS) {
     setMetaValue(sql, seqKey, '0');
   }
+  setMetaValue(sql, 'offline_invoice_block_next', '1');
   setMetaValue(sql, 'barcode_seq', '100000');
   sql.exec("DELETE FROM tenant_meta WHERE key = 'default_units_seeded'");
 

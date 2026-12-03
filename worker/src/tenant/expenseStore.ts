@@ -13,6 +13,7 @@ import {
 } from '../domain/expenseOpsValidation.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import { assertPeriodOpenTx } from './backupPeriodStore.ts';
+import { markRecycleRestoredForSourceTx } from './recycleBinStore.ts';
 import {
   assertCashDrawerEligibilityTx,
   escapeLike,
@@ -430,6 +431,15 @@ export function updateExpenseCategoryTx(
       now,
       categoryId,
     );
+    if (existing.status === 'ARCHIVED' && nextStatus === 'ACTIVE') {
+      markRecycleRestoredForSourceTx(
+        ctx.sql,
+        'EXPENSE_CATEGORY',
+        categoryId,
+        { userId: actorId, displayName: readActorDisplayName(ctx.sql, actorId) },
+        now,
+      );
+    }
 
     ctx.sql.exec(
       `INSERT INTO audit_events (id, event_type, source_id, actor_id, payload_json, created_at)
