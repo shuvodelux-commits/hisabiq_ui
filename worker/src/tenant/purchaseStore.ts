@@ -21,6 +21,11 @@ import {
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import {
+  MAX_ACTIVE_PURCHASE_DRAFTS,
+  markRecycleRestoredForSourceTx,
+  recordRecycleEntryTx,
+} from './recycleBinStore.ts';
+import {
   assertCashDrawerEligibilityTx,
   escapeLike,
   nextSequence,
@@ -40,7 +45,6 @@ import {
 } from './moneyStore.ts';
 
 const RECOVERY_MS = 30 * 86_400_000;
-const MAX_ACTIVE_PURCHASE_DRAFTS = 100;
 
 function hasPerm(permissions: ReadonlySet<PermissionCode>, code: PermissionCode): boolean {
   return permissions.has(code);
@@ -684,6 +688,24 @@ export function recyclePurchaseDraftTx(
       draftId,
     );
 
+    recordRecycleEntryTx(ctx.sql, {
+      entityKind: 'PURCHASE_DRAFT',
+      module: 'PURCHASES',
+      sourceId: existing.id,
+      label: existing.label,
+      summary: {
+        supplierName: existing.supplier_name,
+        itemCount: existing.item_count,
+        grandTotalMinor: existing.grand_total_minor,
+        businessDate: existing.business_date,
+      },
+      snapshot: { id: existing.id, label: existing.label, supplierName: existing.supplier_name },
+      actorId,
+      actorName: readActorDisplayName(ctx.sql, actorId),
+      nowIso,
+      expiresEpochMs: recoverableUntilEpochMs,
+    });
+
     ctx.writeAudit('purchase.draft.recycled', draftId, actorId, { version: nextVersion }, nowIso);
 
     return {
@@ -762,6 +784,14 @@ export function restorePurchaseDraftTx(
       nextVersion,
       nowIso,
       draftId,
+    );
+
+    markRecycleRestoredForSourceTx(
+      ctx.sql,
+      'PURCHASE_DRAFT',
+      draftId,
+      { userId: actorId, displayName: readActorDisplayName(ctx.sql, actorId) },
+      nowIso,
     );
 
     ctx.writeAudit('purchase.draft.restored', draftId, actorId, { version: nextVersion }, nowIso);

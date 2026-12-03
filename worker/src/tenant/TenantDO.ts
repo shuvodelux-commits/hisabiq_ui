@@ -230,6 +230,46 @@ import {
   type ExpenseListDto,
 } from './expenseStore.ts';
 import {
+  archiveEligibleEntityTx,
+  getRecycleBinEntry,
+  listRecycleBinEntries,
+  purgeExpiredRecycleBinTx,
+  purgeRecycleBinEntryTx,
+  restoreRecycleBinEntryTx,
+  type RecycleBinDetailDto,
+  type RecycleBinEntryDto,
+  type RecycleBinListResult,
+} from './recycleBinStore.ts';
+import {
+  approveOfflineDeviceTx,
+  buildOfflineSnapshot,
+  forceRevokeOfflineDeviceTx,
+  getOfflineDeviceUsers,
+  getOfflineStatus,
+  getSyncStatus,
+  listOfflineDevices,
+  listSyncConflicts,
+  pullSyncChanges,
+  pushSyncOperations,
+  registerOfflineDeviceTx,
+  renameOfflineDeviceTx,
+  replaceOfflineWriterTx,
+  reportOfflineGateTx,
+  reportOfflineSnapshotTx,
+  requestOfflineWriteTx,
+  resolveSyncConflict,
+  revokeOfflineDeviceTx,
+  setOfflineDeviceUsersTx,
+  type OfflineDeviceDto,
+  type OfflineDeviceUsersDto,
+  type OfflineSnapshotDto,
+  type OfflineStatusResponseDto,
+  type SyncConflictDto,
+  type SyncPullResponseDto,
+  type SyncPushResponseDto,
+  type SyncStatusDto,
+} from './offlineSyncStore.ts';
+import {
   listAuditLedger,
   listDaybook,
   readDashboardSummary,
@@ -4515,6 +4555,11 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         }
       }
 
+      // Step 2b: Auto-purge expired >30-day Recycle Bin entries inside TenantDO
+      this.ctx.storage.transactionSync(() => {
+        purgeExpiredRecycleBinTx(sql, now.getTime(), 'SYSTEM_ALARM');
+      });
+
       // Only reset daily_write_ops on day rollover or scheduled alarm run (never allow mid-day manual reset to evade alerts)
       if (opts?.fromAlarm || lastMeteringDate !== telemetry.usageDate) {
         this.ctx.storage.transactionSync(() => {
@@ -4541,6 +4586,404 @@ export class TenantDO extends DurableObject<WorkerEnv> {
     } catch (err) {
       return this.toRpcError(err);
     }
+  }
+
+  // ==========================================================================
+  // Phase 8C-1 (MOD-020): 30-Day Recycle Bin RPCs
+  // ==========================================================================
+
+  async listRecycleBin(
+    tenantId: string,
+    actorId: string,
+    query: {
+      state?: string;
+      entityKind?: string;
+      module?: string;
+      search?: string;
+      cursor?: string;
+      limit?: number;
+    },
+  ): Promise<RpcResult<RecycleBinListResult>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return this.ctx.storage.transactionSync(() =>
+        listRecycleBinEntries(this.ctx.storage.sql, perms, query),
+      );
+    });
+  }
+
+  async getRecycleBinItem(
+    tenantId: string,
+    actorId: string,
+    id: string,
+  ): Promise<RpcResult<RecycleBinDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return this.ctx.storage.transactionSync(() =>
+        getRecycleBinEntry(this.ctx.storage.sql, perms, id),
+      );
+    });
+  }
+
+  async archiveToRecycleBin(
+    tenantId: string,
+    actorId: string,
+    input: { entityKind: string; sourceId: string; reason?: string | null },
+  ): Promise<RpcResult<RecycleBinEntryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        archiveEligibleEntityTx(this.ctx.storage.sql, perms, actor, input),
+      );
+    });
+  }
+
+  async restoreRecycleBinItem(
+    tenantId: string,
+    actorId: string,
+    id: string,
+  ): Promise<RpcResult<RecycleBinEntryDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        restoreRecycleBinEntryTx(this.ctx.storage.sql, perms, actor, id),
+      );
+    });
+  }
+
+  async purgeRecycleBinItem(
+    tenantId: string,
+    actorId: string,
+    id: string,
+  ): Promise<RpcResult<{ entry: RecycleBinEntryDto; hardDeletedSource: boolean }>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      const res = this.ctx.storage.transactionSync(() =>
+        purgeRecycleBinEntryTx(this.ctx.storage.sql, perms, actor, id),
+      );
+      if (res.orphanedR2Key && res.orphanedR2Key.startsWith(`tenants/${tenantId}/`)) {
+        await this.env.MEDIA.delete(res.orphanedR2Key);
+      }
+      return { entry: res.entry, hardDeletedSource: res.hardDeletedSource };
+    });
+  }
+
+  async purgeExpiredRecycleBin(
+    tenantId: string,
+    actorId: string,
+    opts?: { nowMs?: number },
+  ): Promise<RpcResult<{ expiredCount: number; purgedPurchaseDrafts: number }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'recovery.purge');
+      return this.ctx.storage.transactionSync(() =>
+        purgeExpiredRecycleBinTx(this.ctx.storage.sql, opts?.nowMs ?? Date.now(), actorId),
+      );
+    });
+  }
+
+  // ==========================================================================
+  // Phase 8C-1 (MOD-020): Single-Writer Offline Device & Sync Replay RPCs
+  // ==========================================================================
+
+  async getOfflineStatus(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+  ): Promise<RpcResult<OfflineStatusResponseDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return getOfflineStatus(this.ctx.storage.sql, tenantId, perms, currentDeviceKey);
+    });
+  }
+
+  async listOfflineDevices(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+  ): Promise<RpcResult<{ devices: OfflineDeviceDto[]; activeDeviceId: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listOfflineDevices(this.ctx.storage.sql, perms, currentDeviceKey);
+    });
+  }
+
+  async registerOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    input: { publicKey: unknown; name: unknown; platform: unknown; deviceKey?: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        registerOfflineDeviceTx(this.ctx.storage.sql, perms, actor, input),
+      );
+    });
+  }
+
+  async requestOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string,
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        requestOfflineWriteTx(this.ctx.storage.sql, perms, actor, deviceKey),
+      );
+    });
+  }
+
+  async reportOfflineGate(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string,
+    input: { installed: unknown; persisted: unknown; availableBytes: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return this.ctx.storage.transactionSync(() =>
+        reportOfflineGateTx(this.ctx.storage.sql, perms, actorId, deviceKey, input),
+      );
+    });
+  }
+
+  async approveOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+    input: { deviceId: unknown; name?: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        approveOfflineDeviceTx(this.ctx.storage.sql, perms, actor, currentDeviceKey, input),
+      );
+    });
+  }
+
+  async renameOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+    input: { deviceId: unknown; name: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        renameOfflineDeviceTx(this.ctx.storage.sql, perms, actor, currentDeviceKey, input),
+      );
+    });
+  }
+
+  async revokeOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+    input: { deviceId: unknown; drainFirst?: unknown; reason?: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        revokeOfflineDeviceTx(this.ctx.storage.sql, perms, actor, currentDeviceKey, input),
+      );
+    });
+  }
+
+  async forceRevokeOfflineDevice(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+    input: { deviceId: unknown; reason: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        forceRevokeOfflineDeviceTx(this.ctx.storage.sql, perms, actor, currentDeviceKey, input),
+      );
+    });
+  }
+
+  async replaceOfflineWriter(
+    tenantId: string,
+    actorId: string,
+    currentDeviceKey: string | null,
+    input: { deviceId: unknown; name?: unknown; forceOldDevice?: unknown; reason?: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        replaceOfflineWriterTx(this.ctx.storage.sql, perms, actor, currentDeviceKey, input),
+      );
+    });
+  }
+
+  async getOfflineUsers(
+    tenantId: string,
+    actorId: string,
+    deviceId: string,
+  ): Promise<RpcResult<OfflineDeviceUsersDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return getOfflineDeviceUsers(this.ctx.storage.sql, perms, deviceId);
+    });
+  }
+
+  async setOfflineUsers(
+    tenantId: string,
+    actorId: string,
+    deviceId: string,
+    userIds: unknown,
+  ): Promise<RpcResult<OfflineDeviceUsersDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return this.ctx.storage.transactionSync(() =>
+        setOfflineDeviceUsersTx(this.ctx.storage.sql, perms, actor, deviceId, userIds),
+      );
+    });
+  }
+
+  async getOfflineSnapshot(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string,
+  ): Promise<RpcResult<OfflineSnapshotDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return buildOfflineSnapshot(this.ctx.storage.sql, perms, actor, deviceKey);
+    });
+  }
+
+  async reportOfflineSnapshot(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string,
+    input: { storedBytes: unknown; usageBytes?: unknown; quotaBytes?: unknown; elapsedMs: unknown },
+  ): Promise<RpcResult<OfflineDeviceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return this.ctx.storage.transactionSync(() =>
+        reportOfflineSnapshotTx(this.ctx.storage.sql, perms, actorId, deviceKey, input),
+      );
+    });
+  }
+
+  async syncPush(
+    tenantId: string,
+    actorId: string,
+    input: { wireVersion: unknown; deviceKey: unknown; operations: unknown; queueEmpty?: unknown },
+  ): Promise<RpcResult<SyncPushResponseDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return pushSyncOperations(
+        {
+          sql: this.ctx.storage.sql,
+          transactionSync: (fn) => this.ctx.storage.transactionSync(fn),
+          saleCtx: () => this.saleCtx(),
+          moneyCtx: () => this.moneyCtx(),
+        },
+        perms,
+        actor,
+        input,
+      );
+    });
+  }
+
+  async syncPull(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string,
+    query: { cursor?: string; limit?: number },
+  ): Promise<RpcResult<SyncPullResponseDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return this.ctx.storage.transactionSync(() =>
+        pullSyncChanges(this.ctx.storage.sql, perms, actorId, deviceKey, query),
+      );
+    });
+  }
+
+  async syncStatus(
+    tenantId: string,
+    actorId: string,
+    deviceKey: string | null,
+  ): Promise<RpcResult<SyncStatusDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return getSyncStatus(this.ctx.storage.sql, perms, deviceKey);
+    });
+  }
+
+  async listSyncConflicts(
+    tenantId: string,
+    actorId: string,
+    query: { status?: string; limit?: number; cursor?: string },
+  ): Promise<RpcResult<{ items: SyncConflictDto[]; nextCursor: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listSyncConflicts(this.ctx.storage.sql, perms, query);
+    });
+  }
+
+  async resolveSyncConflict(
+    tenantId: string,
+    actorId: string,
+    conflictId: string,
+    input: { resolution: unknown; reason?: unknown; patch?: unknown },
+  ): Promise<RpcResult<SyncConflictDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      return resolveSyncConflict(
+        {
+          sql: this.ctx.storage.sql,
+          transactionSync: (fn) => this.ctx.storage.transactionSync(fn),
+          saleCtx: () => this.saleCtx(),
+          moneyCtx: () => this.moneyCtx(),
+        },
+        perms,
+        actor,
+        conflictId,
+        input,
+      );
+    });
   }
 
   override async alarm(): Promise<void> {

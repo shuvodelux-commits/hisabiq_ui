@@ -22,6 +22,7 @@ import {
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import { ensureDefaultLocation } from './catalogStore.ts';
 import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
+import { recordRecycleEntryTx } from './recycleBinStore.ts';
 import {
   assertCashDrawerEligibilityTx,
   escapeLike,
@@ -1081,13 +1082,41 @@ export function deleteSaleDraftTx(
   }
   return ctx.transactionSync(() => {
     const existing = ctx.sql
-      .exec<{ id: string; label: string }>('SELECT id, label FROM sale_drafts WHERE id = ? LIMIT 1', draftId)
+      .exec<{
+        id: string;
+        label: string;
+        customer_name: string | null;
+        item_count: number;
+        grand_total_minor: number;
+        business_date: string;
+        cart_json: string;
+        version: number;
+        created_by_id: string;
+        saved_at: string;
+        updated_at: string;
+      }>('SELECT * FROM sale_drafts WHERE id = ? LIMIT 1', draftId)
       .toArray()[0];
     if (!existing) {
       throw new DomainError('NOT_FOUND', 'Sale draft not found', 404);
     }
-    ctx.sql.exec('DELETE FROM sale_drafts WHERE id = ?', draftId);
     const nowIso = new Date().toISOString();
+    ctx.sql.exec('DELETE FROM sale_drafts WHERE id = ?', draftId);
+    recordRecycleEntryTx(ctx.sql, {
+      entityKind: 'SALE_DRAFT',
+      module: 'SALES',
+      sourceId: existing.id,
+      label: existing.label,
+      summary: {
+        customerName: existing.customer_name,
+        itemCount: existing.item_count,
+        grandTotalMinor: existing.grand_total_minor,
+        businessDate: existing.business_date,
+      },
+      snapshot: { ...existing },
+      actorId,
+      actorName: readActorDisplayName(ctx.sql, actorId),
+      nowIso,
+    });
     ctx.writeAudit('sale.draft.deleted', draftId, actorId, { id: draftId, label: existing.label }, nowIso);
     return { deleted: true, id: draftId };
   });
@@ -1312,7 +1341,11 @@ export async function postSaleTx(
   actorId: string,
   operationIdHeader: string | null,
   rawBody: unknown,
-  testHooks?: { failAfterJournal?: boolean },
+  testHooks?: {
+    failAfterJournal?: boolean;
+    beforePostInTx?: (sql: SqlStorage) => void;
+    afterPostInTx?: (sql: SqlStorage, detail: SaleDetailDto) => void;
+  },
 ): Promise<SaleDetailDto> {
   requirePerm(permissions, 'sale.invoice.create');
   const input = validateSaleCreateInput(rawBody);
@@ -1333,8 +1366,12 @@ export async function postSaleTx(
   const reqHash = await sha256Hex(JSON.stringify(input));
 
   const fullResult = ctx.transactionSync(() => {
+    testHooks?.beforePostInTx?.(ctx.sql);
     const replay = readIdempotencyHit<SaleDetailDto>(ctx.sql, scopedKey, reqHash);
-    if (replay) return replay;
+    if (replay) {
+      testHooks?.afterPostInTx?.(ctx.sql, replay);
+      return replay;
+    }
 
     const nowIso = new Date().toISOString();
     const todayDate = readTenantBusinessDate(ctx.sql);
@@ -2023,6 +2060,7 @@ export async function postSaleTx(
       JSON.stringify({ id: saleId, number: invoiceNo, grandTotalMinor, businessDate }),
       nowIso,
     );
+    testHooks?.afterPostInTx?.(ctx.sql, detail);
     return detail;
   });
 

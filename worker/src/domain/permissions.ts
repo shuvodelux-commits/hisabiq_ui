@@ -60,6 +60,11 @@ export const ALL_PERMISSIONS = [
   'periods.reopen',
   'backup.view',
   'backup.manage',
+  // Offline Device Auth & Sync (MOD-020)
+  'offline.device.view',
+  'offline.device.manage',
+  'offline.sync.push',
+  'offline.conflict.resolve',
 ] as const;
 
 export type PermissionCode = (typeof ALL_PERMISSIONS)[number];
@@ -86,7 +91,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
         p !== 'recovery.purge' &&
         p !== 'user.role.manage' &&
         p !== 'periods.reopen' &&
-        p !== 'backup.manage',
+        p !== 'backup.manage' &&
+        p !== 'offline.device.manage',
     ),
   },
   {
@@ -105,6 +111,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'sale.invoice.create',
       'sale.payment.record',
       'sale.return.create',
+      'offline.device.view',
+      'offline.sync.push',
     ],
   },
   {

@@ -1,5 +1,6 @@
 import { DomainError } from '../http/envelope.ts';
 import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
+import { markRecycleRestoredForSourceTx } from './recycleBinStore.ts';
 import type { PermissionCode } from '../domain/permissions.ts';
 import {
   assertCustomerGroupName,
@@ -1164,6 +1165,18 @@ export function setTradingPartyStatusV2Tx(
       nowIso,
       partyId,
     );
+    if (input.status === 'ACTIVE') {
+      const actorRow = ctx.sql
+        .exec<{ display_name: string }>('SELECT display_name FROM tenant_users WHERE user_id = ? LIMIT 1', actorId)
+        .toArray()[0];
+      markRecycleRestoredForSourceTx(
+        ctx.sql,
+        'PARTY',
+        partyId,
+        { userId: actorId, displayName: actorRow?.display_name ?? actorId },
+        nowIso,
+      );
+    }
     ctx.writeAudit(
       'party.status_changed',
       partyId,

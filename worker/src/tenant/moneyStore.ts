@@ -2135,6 +2135,10 @@ export async function recordCustomerPaymentTx(
   permissions: ReadonlySet<PermissionCode>,
   operationIdHeader: string | null,
   rawBody: unknown,
+  txHooks?: {
+    beforePostInTx?: (sql: SqlStorage) => void;
+    afterPostInTx?: (sql: SqlStorage, dto: CustomerPaymentDto) => void;
+  },
 ): Promise<CustomerPaymentDto> {
   requirePerm(permissions, 'sale.payment.record');
   requirePerm(permissions, 'party.customer.view');
@@ -2146,8 +2150,12 @@ export async function recordCustomerPaymentTx(
   const reqHash = await sha256Hex(JSON.stringify(input));
 
   return ctx.transactionSync(() => {
+    txHooks?.beforePostInTx?.(ctx.sql);
     const replay = readIdempotencyHit<CustomerPaymentDto>(ctx.sql, scopedKey, reqHash);
-    if (replay) return replay;
+    if (replay) {
+      txHooks?.afterPostInTx?.(ctx.sql, replay);
+      return replay;
+    }
 
     const customer = assertActivePartyWithRole(ctx.sql, input.customerPartyId, 'CUSTOMER');
     const account = resolveMoneyAccountByCode(ctx.sql, permissions, input.accountParsed, 'accountCode');
@@ -2282,6 +2290,7 @@ export async function recordCustomerPaymentTx(
       { number: paymentNumber, customerPartyId: customer.id, accountId: account.id, amountMinor: input.amountMinor },
       nowIso,
     );
+    txHooks?.afterPostInTx?.(ctx.sql, dto);
     return dto;
   });
 }
