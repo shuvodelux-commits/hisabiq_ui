@@ -1,4 +1,5 @@
 import { DomainError } from '../http/envelope.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import {
   assertPositiveVersion,
@@ -1849,6 +1850,8 @@ export async function importProductsBatchTx(
       productIds.push(productId);
 
       if (item.openingStockQty > 0) {
+        assertPeriodOpenTx(ctx.sql, businessDate, 'import opening stock');
+        touchTenantWriteTx(ctx.sql, nowIso);
         const lotId = generateUlid();
         ctx.sql.exec(
           `INSERT INTO stock_lots (

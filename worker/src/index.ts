@@ -20,6 +20,9 @@ import { createSaasAuthRoutes } from './saas/authRoutes.ts';
 import { createSaasCommerceRoutes } from './saas/commerceRoutes.ts';
 import { createSaasOpsRoutes } from './saas/opsRoutes.ts';
 import { createTenantPortalRoutes } from './saas/tenantPortalRoutes.ts';
+import { createPeriodRoutes } from './periods/routes.ts';
+import { createBackupRoutes } from './backup/routes.ts';
+import { createSecurityRoutes } from './security/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
 
@@ -48,6 +51,9 @@ app.route('/', createSalesRoutes());
 app.route('/', createPurchasesRoutes());
 app.route('/', createExpensesRoutes());
 app.route('/', createOpsRoutes());
+app.route('/', createPeriodRoutes());
+app.route('/', createBackupRoutes());
+app.route('/', createSecurityRoutes());
 app.route('/', createSaasAuthRoutes());
 app.route('/', createSaasCommerceRoutes());
 app.route('/', createSaasOpsRoutes());

@@ -1,4 +1,5 @@
 import { DomainError } from '../http/envelope.ts';
+import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
 import {
   computeStockStatus,
@@ -752,6 +753,8 @@ export async function createInventoryAdjustmentTx(
     );
     const adjNumber = `ADJ-${String(nextSeq).padStart(6, '0')}`;
     const adjId = generateUlid();
+    assertPeriodOpenTx(ctx.sql, businessDate, 'post inventory adjustment');
+    touchTenantWriteTx(ctx.sql, nowIso);
     const direction: 'IN' | 'OUT' = cmd.qtyDelta > 0 ? 'IN' : 'OUT';
     const qtyAbs = Math.abs(cmd.qtyDelta);
 

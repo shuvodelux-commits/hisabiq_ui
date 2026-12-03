@@ -54,6 +54,12 @@ export const ALL_PERMISSIONS = [
   'recovery.view',
   'recovery.restore',
   'recovery.purge',
+  // Accounting Periods & Backups (MOD-022)
+  'periods.view',
+  'periods.close',
+  'periods.reopen',
+  'backup.view',
+  'backup.manage',
 ] as const;
 
 export type PermissionCode = (typeof ALL_PERMISSIONS)[number];
@@ -76,7 +82,11 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     code: 'manager',
     name: 'Manager',
     permissions: ALL_PERMISSIONS.filter(
-      (p) => p !== 'recovery.purge' && p !== 'user.role.manage',
+      (p) =>
+        p !== 'recovery.purge' &&
+        p !== 'user.role.manage' &&
+        p !== 'periods.reopen' &&
+        p !== 'backup.manage',
     ),
   },
   {
@@ -135,6 +145,8 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
       'purchase.payment.record',
       'expense.record.view',
       'expense.record.create',
+      'periods.view',
+      'periods.close',
     ],
   },
   {

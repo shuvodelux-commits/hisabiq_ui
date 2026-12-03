@@ -16,6 +16,38 @@ import {
 } from '../domain/settingsCatalog.ts';
 import { DomainError, type RpcResult } from '../http/envelope.ts';
 import { assertCatalogKind } from '../domain/catalogValidation.ts';
+import {
+  decryptBackupPayload,
+  encryptBackupPayload,
+  isEncryptedBackupEnvelope,
+  isoWeekKey,
+  validateBackupPassphrase,
+} from '../domain/backupCrypto.ts';
+import {
+  assertPeriodOpenTx,
+  buildTenantBackupArchive,
+  closePeriodTx,
+  collectTenantUsageTelemetry,
+  listBackupHistory,
+  listPeriods,
+  parseAndVerifyArchive,
+  readBackupSecretHash,
+  readBackupStatus,
+  readTenantBusinessName,
+  recordBackupHistoryTx,
+  reopenPeriodTx,
+  resetTenantBusinessTx,
+  restoreTenantSnapshotTx,
+  setBackupSecretHashTx,
+  touchTenantWriteTx,
+  type AccountingPeriodRow,
+  type BackupHistoryRow,
+  type BackupInspectResult,
+  type BackupStatusResult,
+  type PeriodListResult,
+  type TenantBackupArchive,
+  type TenantUsageTelemetry,
+} from './backupPeriodStore.ts';
 import { TENANT_MIGRATIONS } from './migrations.ts';
 import {
   catalogManagePermission,
@@ -479,7 +511,7 @@ export class TenantDO extends DurableObject<WorkerEnv> {
   async provisionTenant(
     input: ProvisionTenantInput,
   ): Promise<RpcResult<{ tenantId: string; schemaVersion: number; defaultCashAccountId: string }>> {
-    return this.runRpc(() => {
+    const res = await this.runRpc(() => {
       if (!isUlid(input.tenantId)) {
         throw new DomainError('INVALID_TENANT_ID', 'Tenant ID must be a valid ULID', 400);
       }
@@ -628,6 +660,10 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         defaultCashAccountId,
       };
     });
+    if (res.ok) {
+      await this.ensureMaintenanceAlarmScheduled();
+    }
+    return res;
   }
 
   async getMemberAccess(tenantId: string, userId: string): Promise<RpcResult<MemberAccessView>> {
@@ -957,6 +993,8 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         );
       }
 
+      assertPeriodOpenTx(this.ctx.storage.sql, input.businessDate, 'post sale');
+      touchTenantWriteTx(this.ctx.storage.sql, nowIso);
       if (journalLines.length > 0) {
         this.execTracked(
           tracker,
@@ -1237,6 +1275,7 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       JSON.stringify(payload),
       nowIso,
     );
+    touchTenantWriteTx(this.ctx.storage.sql, nowIso);
   }
 
   private syncLegacyBusinessSettingsRow(
@@ -3934,5 +3973,611 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         lastSaleAt: lastSaleRows[0]?.created_at ?? null,
       };
     });
+  }
+
+  // ==================== Phase 8B-1 (MOD-022): Periods, Backups, Smart R2 Alarm & Metering ====================
+
+  async listPeriods(tenantId: string, actorId: string): Promise<RpcResult<PeriodListResult>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'periods.view');
+      return listPeriods(this.ctx.storage.sql);
+    });
+  }
+
+  async closePeriod(
+    tenantId: string,
+    actorId: string,
+    input: { lockedThroughDate: unknown; note?: unknown },
+  ): Promise<RpcResult<{ period: AccountingPeriodRow; lockedThroughDate: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'periods.close');
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      let out!: { period: AccountingPeriodRow; lockedThroughDate: string };
+      this.ctx.storage.transactionSync(() => {
+        out = closePeriodTx(this.ctx.storage.sql, actor, input);
+      });
+      return out;
+    });
+  }
+
+  async reopenPeriod(
+    tenantId: string,
+    actorId: string,
+    input: { reason: unknown; newLockedThroughDate?: unknown },
+  ): Promise<RpcResult<{ previousLockedThroughDate: string; lockedThroughDate: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'periods.reopen');
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      let out!: { previousLockedThroughDate: string; lockedThroughDate: string | null };
+      this.ctx.storage.transactionSync(() => {
+        out = reopenPeriodTx(this.ctx.storage.sql, actor, input);
+      });
+      return out;
+    });
+  }
+
+  async getBackupStatus(tenantId: string, actorId: string): Promise<RpcResult<BackupStatusResult>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.view');
+      return readBackupStatus(this.ctx.storage.sql, Boolean(this.env.MEDIA));
+    });
+  }
+
+  async listBackupHistory(
+    tenantId: string,
+    actorId: string,
+    limit = 50,
+  ): Promise<RpcResult<BackupHistoryRow[]>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.view');
+      return listBackupHistory(this.ctx.storage.sql, limit);
+    });
+  }
+
+  async getBackupSecretHash(tenantId: string, actorId: string): Promise<RpcResult<{ configured: boolean; hash: string | null }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.manage');
+      const hash = readBackupSecretHash(this.ctx.storage.sql);
+      return { configured: Boolean(hash), hash };
+    });
+  }
+
+  async setBackupSecretHash(
+    tenantId: string,
+    actorId: string,
+    secretHash: string,
+  ): Promise<RpcResult<{ configured: true }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.manage');
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      this.ctx.storage.transactionSync(() => {
+        setBackupSecretHashTx(this.ctx.storage.sql, actor, secretHash);
+      });
+      return { configured: true as const };
+    });
+  }
+
+  async getBusinessName(tenantId: string, actorId: string): Promise<RpcResult<{ businessName: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.view');
+      return { businessName: readTenantBusinessName(this.ctx.storage.sql) };
+    });
+  }
+
+  async exportBackup(
+    tenantId: string,
+    actorId: string,
+    opts?: { passphrase?: string | null; note?: string | null },
+  ): Promise<
+    RpcResult<{
+      encrypted: boolean;
+      checksumSha256: string;
+      sizeBytes: number;
+      rowCount: number;
+      exportedAt: string;
+      archive: unknown;
+    }>
+  > {
+    try {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.view');
+      const archive = await buildTenantBackupArchive(this.ctx.storage.sql, tenantId);
+      const plaintext = JSON.stringify(archive);
+      let outputArchive: unknown = archive;
+      let encrypted = false;
+
+      if (opts?.passphrase) {
+        const pass = validateBackupPassphrase(opts.passphrase, 'passphrase');
+        outputArchive = await encryptBackupPayload(plaintext, pass, tenantId, archive.payload.exportedAt);
+        encrypted = true;
+      }
+
+      const serialized = JSON.stringify(outputArchive);
+      const sizeBytes = new TextEncoder().encode(serialized).byteLength;
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+
+      this.ctx.storage.transactionSync(() => {
+        recordBackupHistoryTx(this.ctx.storage.sql, {
+          kind: 'MANUAL_EXPORT',
+          checksumSha256: archive.checksumSha256,
+          encrypted,
+          sizeBytes,
+          rowCount: archive.payload.totalRows,
+          actorId: actor.userId,
+          actorName: actor.displayName,
+          note: opts?.note ?? null,
+        });
+      });
+
+      return {
+        ok: true,
+        data: {
+          encrypted,
+          checksumSha256: archive.checksumSha256,
+          sizeBytes,
+          rowCount: archive.payload.totalRows,
+          exportedAt: archive.payload.exportedAt,
+          archive: outputArchive,
+        },
+      };
+    } catch (err) {
+      return this.toRpcError(err);
+    }
+  }
+
+  async assertCanManageBackup(tenantId: string, actorId: string): Promise<RpcResult<{ allowed: true }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.manage');
+      return { allowed: true as const };
+    });
+  }
+
+  private async ensureMaintenanceAlarmScheduled(nowMs = Date.now()): Promise<void> {
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null) {
+      await this.ctx.storage.setAlarm(nowMs + 86_400_000);
+    }
+  }
+
+  private async unwrapAndVerifyBackup(
+    rawArchive: unknown,
+    tenantId: string,
+    passphrase?: string | null,
+  ): Promise<{ archive: TenantBackupArchive; encrypted: boolean; tenantMatches: boolean }> {
+    let candidate: unknown = rawArchive;
+    let encrypted = false;
+    let outerTenantId: string | null = null;
+    if (isEncryptedBackupEnvelope(rawArchive)) {
+      encrypted = true;
+      outerTenantId = rawArchive.tenantId;
+      if (!passphrase) {
+        throw new DomainError('BACKUP_SECRET_REQUIRED', 'Backup passphrase is required to decrypt this archive', 400, {
+          field: 'passphrase',
+        });
+      }
+      const decryptedJson = await decryptBackupPayload(rawArchive, passphrase);
+      try {
+        candidate = JSON.parse(decryptedJson) as unknown;
+      } catch {
+        throw new DomainError('INVALID_BACKUP_ARCHIVE', 'Decrypted archive is not valid JSON', 400);
+      }
+    }
+    const { archive, tenantMatches } = await parseAndVerifyArchive(candidate, tenantId);
+    if (outerTenantId !== null && outerTenantId !== archive.payload.tenantId) {
+      throw new DomainError(
+        'INVALID_BACKUP_ARCHIVE',
+        'Encrypted backup envelope tenant metadata does not match decrypted payload',
+        400,
+      );
+    }
+    return { archive, encrypted, tenantMatches };
+  }
+
+  async inspectBackup(
+    tenantId: string,
+    actorId: string,
+    input: { archive: unknown; passphrase?: string | null },
+  ): Promise<RpcResult<BackupInspectResult>> {
+    try {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.view');
+      const { archive, encrypted, tenantMatches } = await this.unwrapAndVerifyBackup(
+        input.archive,
+        tenantId,
+        input.passphrase,
+      );
+      return {
+        ok: true,
+        data: {
+          valid: true,
+          encrypted,
+          format: archive.payload.format,
+          schemaVersion: archive.payload.schemaVersion,
+          tenantId: archive.payload.tenantId,
+          tenantMatches,
+          businessName: archive.payload.businessName,
+          exportedAt: archive.payload.exportedAt,
+          checksumSha256: archive.checksumSha256,
+          totalRows: archive.payload.totalRows,
+          tableCounts: archive.payload.tableCounts,
+        },
+      };
+    } catch (err) {
+      return this.toRpcError(err);
+    }
+  }
+
+  private async writePreDestructiveSafetySnapshot(
+    tenantId: string,
+    actor: { userId: string; displayName: string },
+    kind: 'SAFETY_PRE_RESTORE' | 'SAFETY_PRE_RESET',
+  ): Promise<string | null> {
+    if (!this.env.MEDIA) return null;
+    const archive = await buildTenantBackupArchive(this.ctx.storage.sql, tenantId);
+    const body = JSON.stringify(archive);
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    const r2Key = `backups/${tenantId}/safety/${ts}.json`;
+    await this.env.MEDIA.put(r2Key, body, {
+      httpMetadata: { contentType: 'application/json' },
+      customMetadata: {
+        tenantId,
+        kind,
+        checksumSha256: archive.checksumSha256,
+      },
+    });
+    const sizeBytes = new TextEncoder().encode(body).byteLength;
+    this.ctx.storage.transactionSync(() => {
+      recordBackupHistoryTx(this.ctx.storage.sql, {
+        kind,
+        r2Key,
+        checksumSha256: archive.checksumSha256,
+        encrypted: false,
+        sizeBytes,
+        rowCount: archive.payload.totalRows,
+        actorId: actor.userId,
+        actorName: actor.displayName,
+        note: `Automatic pre-destructive safety snapshot before ${kind === 'SAFETY_PRE_RESTORE' ? 'restore' : 'reset'}`,
+      });
+    });
+    // Prune safety snapshots to keep last 3
+    await this.pruneR2Prefix(`backups/${tenantId}/safety/`, 3);
+    return r2Key;
+  }
+
+  private async pruneR2Prefix(prefix: string, keepCount: number): Promise<number> {
+    if (!this.env.MEDIA) return 0;
+    const listed = await this.env.MEDIA.list({ prefix, limit: 100 });
+    const sorted = [...listed.objects].sort((a, b) => a.key.localeCompare(b.key));
+    if (sorted.length <= keepCount) return 0;
+    const toDelete = sorted.slice(0, sorted.length - keepCount).map((o) => o.key);
+    await this.env.MEDIA.delete(toDelete);
+    return toDelete.length;
+  }
+
+  async restoreBackup(
+    tenantId: string,
+    actorId: string,
+    input: { archive: unknown; passphrase?: string | null; note?: string | null },
+  ): Promise<
+    RpcResult<{
+      restoredTables: number;
+      restoredRows: number;
+      checksumSha256: string;
+      safetySnapshotKey: string | null;
+    }>
+  > {
+    try {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.manage');
+      const { archive, tenantMatches } = await this.unwrapAndVerifyBackup(
+        input.archive,
+        tenantId,
+        input.passphrase,
+      );
+      if (!tenantMatches) {
+        throw new DomainError(
+          'TENANT_MISMATCH',
+          'Backup archive belongs to a different business and cannot be restored here',
+          403,
+        );
+      }
+
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      const safetySnapshotKey = await this.writePreDestructiveSafetySnapshot(
+        tenantId,
+        actor,
+        'SAFETY_PRE_RESTORE',
+      );
+
+      let restored!: { restoredTables: number; restoredRows: number; checksumSha256: string };
+      this.ctx.storage.transactionSync(() => {
+        restored = restoreTenantSnapshotTx(this.ctx.storage.sql, actor, archive, input.note ?? null);
+      });
+
+      return { ok: true, data: { ...restored, safetySnapshotKey } };
+    } catch (err) {
+      return this.toRpcError(err);
+    }
+  }
+
+  async resetBusiness(
+    tenantId: string,
+    actorId: string,
+    input: { note?: string | null },
+  ): Promise<
+    RpcResult<{
+      wipedTables: number;
+      preservedUsers: number;
+      preservedRoles: number;
+      safetySnapshotKey: string | null;
+    }>
+  > {
+    try {
+      this.assertTenantOwner(tenantId);
+      this.assertActorPermission(actorId, 'backup.manage');
+      const actor = { userId: actorId, displayName: this.getActorDisplayName(actorId) };
+      const safetySnapshotKey = await this.writePreDestructiveSafetySnapshot(
+        tenantId,
+        actor,
+        'SAFETY_PRE_RESET',
+      );
+
+      let result!: { wipedTables: number; preservedUsers: number; preservedRoles: number };
+      this.ctx.storage.transactionSync(() => {
+        result = resetTenantBusinessTx(this.ctx.storage.sql, actor, input.note ?? null);
+      });
+
+      return { ok: true, data: { ...result, safetySnapshotKey } };
+    } catch (err) {
+      return this.toRpcError(err);
+    }
+  }
+
+  /**
+   * Smart Rolling R2 Auto-Backup & Activity-Aware Daily Metering maintenance runner.
+   * - Rolling 7-day nightly (`backups/{tenantId}/daily/{YYYY-MM-DD}.json`), skipping idle days with 0 writes.
+   * - 4 weekly checkpoints (`backups/{tenantId}/weekly/{YYYY-Www}.json`) for 1-month self-serve history.
+   * - Daily usage telemetry roll-up into Control D1 `tenant_usage_daily` + `tenant_profiles.storage_used_mb`.
+   */
+  async runScheduledMaintenance(
+    tenantId: string,
+    opts?: { nowIso?: string; force?: boolean; fromAlarm?: boolean },
+  ): Promise<
+    RpcResult<{
+      dailyBackupTaken: boolean;
+      dailyBackupSkippedIdle: boolean;
+      dailyR2Key: string | null;
+      weeklyBackupTaken: boolean;
+      weeklyR2Key: string | null;
+      prunedDaily: number;
+      prunedWeekly: number;
+      telemetry: TenantUsageTelemetry;
+    }>
+  > {
+    try {
+      this.assertTenantOwner(tenantId);
+      const sql = this.ctx.storage.sql;
+      const now = opts?.nowIso ? new Date(opts.nowIso) : new Date();
+      const nowIso = now.toISOString();
+      const dateKey = nowIso.slice(0, 10);
+      const weekKey = isoWeekKey(now);
+
+      const getMeta = (k: string) =>
+        (sql.exec('SELECT value FROM tenant_meta WHERE key = ?', k).toArray()[0] as { value: string } | undefined)
+          ?.value ?? '';
+      const setMeta = (k: string, v: string) =>
+        sql.exec(
+          'INSERT INTO tenant_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+          k,
+          v,
+        );
+
+      const lastWriteAt = getMeta('last_write_at');
+      const lastDailyBackupAt = getMeta('last_daily_backup_at');
+      const lastWeeklyKey = getMeta('last_weekly_backup_key');
+      const lastMeteringDate = getMeta('last_metering_date');
+      const hasNewWrites = Boolean(opts?.force) || (Boolean(lastWriteAt) && lastWriteAt > lastDailyBackupAt);
+
+      let dailyBackupTaken = false;
+      let dailyBackupSkippedIdle = false;
+      let dailyR2Key: string | null = null;
+      let weeklyBackupTaken = false;
+      let weeklyR2Key: string | null = null;
+      let prunedDaily = 0;
+      let prunedWeekly = 0;
+
+      // Step 1: Smart Rolling R2 Auto-Backup (isolated from D1 metering failure)
+      if (this.env.MEDIA) {
+        if (hasNewWrites) {
+          try {
+            const archive = await buildTenantBackupArchive(sql, tenantId);
+            const body = JSON.stringify(archive);
+            const sizeBytes = new TextEncoder().encode(body).byteLength;
+
+            dailyR2Key = `backups/${tenantId}/daily/${dateKey}.json`;
+            await this.env.MEDIA.put(dailyR2Key, body, {
+              httpMetadata: { contentType: 'application/json' },
+              customMetadata: {
+                tenantId,
+                kind: 'AUTO_DAILY',
+                dateKey,
+                checksumSha256: archive.checksumSha256,
+              },
+            });
+            dailyBackupTaken = true;
+            prunedDaily = await this.pruneR2Prefix(`backups/${tenantId}/daily/`, 7);
+
+            this.ctx.storage.transactionSync(() => {
+              setMeta('last_daily_backup_at', nowIso);
+              recordBackupHistoryTx(sql, {
+                kind: 'AUTO_DAILY',
+                r2Key: dailyR2Key,
+                checksumSha256: archive.checksumSha256,
+                encrypted: false,
+                sizeBytes,
+                rowCount: archive.payload.totalRows,
+                actorId: 'SYSTEM_ALARM',
+                actorName: 'Nightly R2 Auto-Backup',
+                note: `Rolling 7-day snapshot (${dateKey})`,
+              });
+            });
+
+            if (lastWeeklyKey !== weekKey) {
+              weeklyR2Key = `backups/${tenantId}/weekly/${weekKey}.json`;
+              await this.env.MEDIA.put(weeklyR2Key, body, {
+                httpMetadata: { contentType: 'application/json' },
+                customMetadata: {
+                  tenantId,
+                  kind: 'AUTO_WEEKLY',
+                  weekKey,
+                  checksumSha256: archive.checksumSha256,
+                },
+              });
+              weeklyBackupTaken = true;
+              prunedWeekly = await this.pruneR2Prefix(`backups/${tenantId}/weekly/`, 4);
+
+              this.ctx.storage.transactionSync(() => {
+                setMeta('last_weekly_backup_key', weekKey);
+                recordBackupHistoryTx(sql, {
+                  kind: 'AUTO_WEEKLY',
+                  r2Key: weeklyR2Key,
+                  checksumSha256: archive.checksumSha256,
+                  encrypted: false,
+                  sizeBytes,
+                  rowCount: archive.payload.totalRows,
+                  actorId: 'SYSTEM_ALARM',
+                  actorName: 'Weekly R2 Checkpoint',
+                  note: `Rolling 4-week checkpoint (${weekKey})`,
+                });
+              });
+            }
+          } catch (r2Err) {
+            if (!opts?.fromAlarm) throw r2Err;
+            // Under alarm(), keep proceeding so D1 metering & next-day alarm schedule never break
+          }
+        } else {
+          dailyBackupSkippedIdle = true;
+        }
+      }
+
+      // Step 2: Daily Usage Telemetry Roll-Up into Control D1 (isolated from R2 failure)
+      const telemetry = collectTenantUsageTelemetry(sql, tenantId, now);
+      if (this.env.CONTROL_DB) {
+        try {
+          await this.env.CONTROL_DB.prepare(
+            `INSERT INTO tenant_usage_daily (
+               id, tenant_id, usage_date, monthly_invoices, active_products, active_users,
+               sqlite_size_bytes, storage_used_mb, daily_write_ops, free_tier_alert, alert_reason, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(tenant_id, usage_date) DO UPDATE SET
+               monthly_invoices = excluded.monthly_invoices,
+               active_products = excluded.active_products,
+               active_users = excluded.active_users,
+               sqlite_size_bytes = excluded.sqlite_size_bytes,
+               storage_used_mb = excluded.storage_used_mb,
+               daily_write_ops = excluded.daily_write_ops,
+               free_tier_alert = excluded.free_tier_alert,
+               alert_reason = excluded.alert_reason,
+               updated_at = excluded.updated_at`,
+          )
+            .bind(
+              generateUlid(),
+              tenantId,
+              telemetry.usageDate,
+              telemetry.monthlyInvoices,
+              telemetry.activeProducts,
+              telemetry.activeUsers,
+              telemetry.sqliteSizeBytes,
+              telemetry.storageUsedMb,
+              telemetry.dailyWriteOps,
+              telemetry.freeTierAlert ? 1 : 0,
+              telemetry.alertReason,
+              nowIso,
+            )
+            .run();
+
+          await this.env.CONTROL_DB.prepare(
+            'UPDATE tenant_profiles SET storage_used_mb = ?, updated_at = ? WHERE tenant_id = ?',
+          )
+            .bind(telemetry.storageUsedMb, nowIso, tenantId)
+            .run();
+        } catch (d1Err) {
+          if (!opts?.fromAlarm) throw d1Err;
+        }
+      }
+
+      // Only reset daily_write_ops on day rollover or scheduled alarm run (never allow mid-day manual reset to evade alerts)
+      if (opts?.fromAlarm || lastMeteringDate !== telemetry.usageDate) {
+        this.ctx.storage.transactionSync(() => {
+          setMeta('last_metering_date', telemetry.usageDate);
+          setMeta('daily_write_ops', '0');
+        });
+      }
+
+      await this.ensureMaintenanceAlarmScheduled(now.getTime());
+
+      return {
+        ok: true,
+        data: {
+          dailyBackupTaken,
+          dailyBackupSkippedIdle,
+          dailyR2Key,
+          weeklyBackupTaken,
+          weeklyR2Key,
+          prunedDaily,
+          prunedWeekly,
+          telemetry,
+        },
+      };
+    } catch (err) {
+      return this.toRpcError(err);
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const nextRunMs = Date.now() + 86_400_000;
+    try {
+      const tenantIdRow = this.ctx.storage.sql
+        .exec<{ value: string }>("SELECT value FROM tenant_meta WHERE key = 'tenant_id'")
+        .toArray()[0];
+      if (!tenantIdRow?.value) return;
+      await this.runScheduledMaintenance(tenantIdRow.value, { fromAlarm: true });
+    } finally {
+      // Always reschedule next nightly maintenance alarm so transient errors never kill the chain
+      await this.ctx.storage.setAlarm(nextRunMs);
+    }
+  }
+
+  private toRpcError(err: unknown): RpcResult<never> {
+    if (err instanceof DomainError) {
+      return {
+        ok: false,
+        error: {
+          status: err.status,
+          code: err.code,
+          message: err.rawMessage,
+          details: err.details,
+        },
+      };
+    }
+    const msg = err instanceof Error ? err.message : 'Internal tenant error';
+    return {
+      ok: false,
+      error: {
+        status: 500,
+        code: 'INTERNAL_ERROR',
+        message: msg,
+        details: {},
+      },
+    };
   }
 }

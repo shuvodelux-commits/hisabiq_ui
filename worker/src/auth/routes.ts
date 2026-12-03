@@ -158,6 +158,39 @@ interface SessionPairInput {
   tenantId: string;
   roleCode: string;
   familyId?: string;
+  request?: Request;
+}
+
+function extractDeviceMetadata(req?: Request): { deviceLabel: string; userAgent: string | null } {
+  const rawUa = req?.headers.get('user-agent')?.trim() ?? '';
+  if (!rawUa) {
+    return { deviceLabel: 'Web Browser', userAgent: null };
+  }
+  const userAgent = rawUa.slice(0, 256);
+  const ua = userAgent.toLowerCase();
+  const browser = ua.includes('edg/')
+    ? 'Edge'
+    : ua.includes('chrome/') || ua.includes('crios/')
+      ? 'Chrome'
+      : ua.includes('firefox/') || ua.includes('fxios/')
+        ? 'Firefox'
+        : ua.includes('safari/')
+          ? 'Safari'
+          : 'Browser';
+  const os = ua.includes('iphone')
+    ? 'iPhone'
+    : ua.includes('ipad')
+      ? 'iPad'
+      : ua.includes('android')
+        ? 'Android'
+        : ua.includes('windows')
+          ? 'Windows'
+          : ua.includes('mac os') || ua.includes('macintosh')
+            ? 'macOS'
+            : ua.includes('linux')
+              ? 'Linux'
+              : 'Device';
+  return { deviceLabel: `${browser} on ${os}`, userAgent };
 }
 
 async function issueSessionPair(
@@ -171,12 +204,24 @@ async function issueSessionPair(
 
   const refreshToken = generateRefreshToken();
   const tokenHash = await sha256Hex(refreshToken);
+  const { deviceLabel, userAgent } = extractDeviceMetadata(input.request);
 
   await input.env.CONTROL_DB.prepare(
-    `INSERT INTO refresh_tokens (id, family_id, user_id, tenant_id, token_hash, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO refresh_tokens (id, family_id, user_id, tenant_id, token_hash, expires_at, created_at, device_label, user_agent, last_used_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(generateUlid(), familyId, input.userId, input.tenantId, tokenHash, expiresIso, nowIso)
+    .bind(
+      generateUlid(),
+      familyId,
+      input.userId,
+      input.tenantId,
+      tokenHash,
+      expiresIso,
+      nowIso,
+      deviceLabel,
+      userAgent,
+      nowIso,
+    )
     .run();
 
   const accessToken = await signAccessToken(
@@ -380,6 +425,7 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
       username: phone,
       tenantId,
       roleCode: 'owner',
+      request: c.req.raw,
     });
 
     return c.json(
@@ -480,6 +526,7 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
       username: user.username,
       tenantId: membership.tenant_id,
       roleCode: membership.role_code,
+      request: c.req.raw,
     });
 
     return c.json({
@@ -649,6 +696,7 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
       tenantId: membership.tenant_id,
       roleCode: membership.role_code,
       familyId: tokenRow.family_id,
+      request: c.req.raw,
     });
 
     return c.json({
@@ -721,6 +769,7 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
       tenantId: membership.tenant_id,
       roleCode: membership.role_code,
       familyId: tokenRow.family_id,
+      request: c.req.raw,
     });
 
     return c.json({
@@ -859,6 +908,7 @@ export function createAuthRoutes(): Hono<{ Bindings: WorkerEnv; Variables: AuthC
       username: membership.username,
       tenantId: membership.tenant_id,
       roleCode: membership.role_code,
+      request: c.req.raw,
     });
 
     return c.json({
