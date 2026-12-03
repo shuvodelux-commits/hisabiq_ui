@@ -57,9 +57,12 @@ const ConnectedTenantSupportWorkspace = lazy(() =>
 const SubscriptionLifecycleBanner = lazy(() =>
   import('./ConnectedTenantPortalWorkspace.tsx').then((m) => ({ default: m.SubscriptionLifecycleBanner })),
 );
+const ConnectedRecycleBinWorkspace = lazy(() =>
+  import('./ConnectedRecycleBinWorkspace.tsx').then((m) => ({ default: m.ConnectedRecycleBinWorkspace })),
+);
 
 /**
- * Progressive ConnectedAppShell (D19 / Phases 1B–6B):
+ * Progressive ConnectedAppShell (D19 / Phases 1B–8C):
  * Mounts the real HisabIQ Sidebar + TopBar + live CashSessionProvider once authenticated in connected mode.
  * Live modules render real backend-backed workspaces; pending modules render an honest
  * bilingual status panel and NEVER mount preview/demo stores (erpDemoStore or preview CashSessionStore).
@@ -179,6 +182,8 @@ function ConnectedShellFrame() {
                 <ConnectedDaybookWorkspace />
               ) : moduleInfo.id === 'audit-ledger' ? (
                 <ConnectedAuditLedgerWorkspace />
+              ) : moduleInfo.id === 'recycle-bin' ? (
+                <ConnectedRecycleBinWorkspace />
               ) : moduleInfo.id === 'subscription' ? (
                 <ConnectedTenantSubscriptionWorkspace />
               ) : moduleInfo.id === 'support' ? (
@@ -204,7 +209,13 @@ function hasAnySettingsAccess(permissions: readonly string[]): boolean {
     permissions.includes('settings.setting.view') ||
     permissions.includes('user.account.view') ||
     permissions.includes('user.role.view') ||
-    permissions.includes('sale.invoice.view')
+    permissions.includes('sale.invoice.view') ||
+    permissions.includes('backup.view') ||
+    permissions.includes('periods.view') ||
+    permissions.includes('offline.device.view') ||
+    permissions.includes('offline.device.manage') ||
+    permissions.includes('offline.conflict.resolve') ||
+    permissions.includes('offline.sync.push')
   );
 }
 

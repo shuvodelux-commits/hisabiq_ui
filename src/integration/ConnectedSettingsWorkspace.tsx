@@ -11,6 +11,7 @@ import { InvoiceStudio } from '../settings/magic/invoice/InvoiceStudio';
 import { settingsSections } from '../settings/magic/settingsSections';
 import { SettingsDialog } from '../settings/ui';
 import { ConnectedBackupWorkspace } from './ConnectedBackupWorkspace.tsx';
+import { ConnectedOfflineWorkspace } from './ConnectedOfflineWorkspace.tsx';
 import { ConnectedPeriodsWorkspace } from './ConnectedPeriodsWorkspace.tsx';
 import { ConnectedSecurityWorkspace } from './ConnectedSecurityWorkspace.tsx';
 
@@ -64,6 +65,11 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
   const canPeriods = snapshot.permissions.includes('periods.view');
   const canClosePeriods = canPeriods && snapshot.permissions.includes('periods.close');
   const canReopenPeriods = canPeriods && snapshot.permissions.includes('periods.reopen');
+  const canOffline =
+    snapshot.permissions.includes('offline.device.view') ||
+    snapshot.permissions.includes('offline.device.manage') ||
+    snapshot.permissions.includes('offline.sync.push') ||
+    snapshot.permissions.includes('offline.conflict.resolve');
   const canEditBusiness = snapshot.permissions.includes('settings.setting.edit');
   const canEditFinance = snapshot.permissions.includes('settings.module.toggle');
   const canEditTeam =
@@ -78,6 +84,7 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
     (item.id === 'team' && canTeam) ||
     (item.id === 'invoices' && canInvoices) ||
     (item.id === 'data' && canViewBackup) ||
+    (item.id === 'offline' && canOffline) ||
     item.id === 'security');
   const destinations: ConnectedNavItem[] = [];
   for (const item of coreDestinations) {
@@ -111,6 +118,7 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
     (normalizedSection === 'invoices' && canInvoices) ||
     (normalizedSection === 'data' && canViewBackup) ||
     (normalizedSection === 'periods' && canPeriods) ||
+    (normalizedSection === 'offline' && canOffline) ||
     normalizedSection === 'security';
   const supported =
     normalizedSection === '' ||
@@ -120,6 +128,7 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
     normalizedSection === 'invoices' ||
     normalizedSection === 'data' ||
     normalizedSection === 'periods' ||
+    normalizedSection === 'offline' ||
     normalizedSection === 'security';
   const business = settingsSections.find(item => item.id === 'business');
   const finance = settingsSections.find(item => item.id === 'finance');
@@ -158,6 +167,8 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
       canClose={canClosePeriods}
       canReopen={canReopenPeriods}
     />
+  ) : normalizedSection === 'offline' ? (
+    <ConnectedOfflineWorkspace key={`${principalKey}:offline`} />
   ) : normalizedSection === 'security' ? (
     <ConnectedSecurityWorkspace key={`${principalKey}:security`} />
   ) : (

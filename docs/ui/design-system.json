@@ -3587,6 +3587,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedOfflineWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedOfflineWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedPartiesWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -3671,6 +3679,14 @@
       "kind": "authored-ui",
       "exports": [
         "ConnectedPurchasesWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedRecycleBinWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedRecycleBinWorkspace"
       ],
       "reexports": []
     },
@@ -5280,9 +5296,11 @@
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/RequestChangeDialog.tsx",
@@ -5299,7 +5317,8 @@
     ],
     "ArchiveRestore": [
       "src/integration/ConnectedExpensesWorkspace.tsx",
-      "src/integration/ConnectedPurchasesWorkspace.tsx"
+      "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx"
     ],
     "ArrowDown": [
       "src/components/reports/ReportResults.tsx",
@@ -5576,6 +5595,7 @@
       "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedMoneyTransferDialog.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
@@ -5700,7 +5720,11 @@
       "src/pages/Warranty.tsx",
       "src/settings/AccountSecuritySettings.tsx"
     ],
+    "CloudDownload": [
+      "src/integration/ConnectedOfflineWorkspace.tsx"
+    ],
     "CloudOff": [
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/settings/magic/security/OfflinePage.tsx"
     ],
     "Columns3": [
@@ -5770,6 +5794,7 @@
       "src/settings/magic/security/ActivityPage.tsx"
     ],
     "Edit3": [
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx"
     ],
     "Ellipsis": [
@@ -5801,6 +5826,7 @@
       "src/features/auth/LoginPreviewPage.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
@@ -6114,6 +6140,7 @@
     ],
     "Monitor": [
       "src/components/layout/ThemePicker.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/settings/magic/security/OfflinePage.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
@@ -6291,6 +6318,7 @@
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
@@ -6416,11 +6444,13 @@
       "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPeriodsWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
@@ -6578,7 +6608,9 @@
     "ShieldAlert": [
       "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
@@ -6702,10 +6734,12 @@
       "src/integration/ConnectedCatalogSettingsTab.tsx",
       "src/integration/ConnectedCustomerGroupsDialog.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/Team.tsx",
       "src/pages/AuditLedger.tsx",
       "src/pages/OnlineSales.tsx",
@@ -6778,6 +6812,7 @@
       "src/components/brand/BrandHero.tsx",
       "src/components/brand/PrimitivesSection.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
+      "src/integration/ConnectedOfflineWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
       "src/navigation/erpNavigation.ts",
@@ -6822,6 +6857,8 @@
       "src/settings/magic/SettingsHome.tsx"
     ],
     "WifiOff": [
+      "src/integration/ConnectedOfflineWorkspace.tsx",
+      "src/integration/ConnectedPosWorkspace.tsx",
       "src/settings/magic/security/OfflinePage.tsx",
       "src/settings/magic/settingsSections.ts"
     ],
