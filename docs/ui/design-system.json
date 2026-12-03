@@ -3515,6 +3515,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedBackupWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedBackupWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedCatalogSettingsTab.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -3611,6 +3619,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedPeriodsWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedPeriodsWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedPosWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -3685,6 +3701,14 @@
       "kind": "authored-ui",
       "exports": [
         "ConnectedSalesWorkspace"
+      ],
+      "reexports": []
+    },
+    {
+      "file": "src/integration/ConnectedSecurityWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedSecurityWorkspace"
       ],
       "reexports": []
     },
@@ -5252,6 +5276,7 @@
       "src/components/pos/StockShortageDialog.tsx",
       "src/components/purchases/PurchasePaymentPanel.tsx",
       "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
@@ -5268,6 +5293,7 @@
       "src/settings/magic/security/OfflinePage.tsx"
     ],
     "Archive": [
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/magic-saas/pages/saas/ops/DataRequests.tsx"
     ],
@@ -5491,6 +5517,8 @@
     ],
     "CalendarClock": [
       "src/components/pos/InstallmentRescheduleDialog.tsx",
+      "src/integration/ConnectedPeriodsWorkspace.tsx",
+      "src/integration/ConnectedSettingsWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/Announcements.tsx",
       "src/pages/Daybook.tsx"
     ],
@@ -5545,6 +5573,7 @@
       "src/components/vendor/VendorPaymentsWorkspace.tsx",
       "src/components/vendor/VendorSourceWorkspace.tsx",
       "src/features/auth/AuthFlowPage.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedMoneyTransferDialog.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
@@ -5726,6 +5755,7 @@
       "src/components/import/ImportUploadStep.tsx",
       "src/components/parties/PartyStatementDialog.tsx",
       "src/components/parties/VendorStatementDialog.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/PlatformReports.tsx",
       "src/magic-saas/pages/saas/customers/Businesses.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
@@ -5946,7 +5976,9 @@
     ],
     "KeyRound": [
       "src/components/layout/TopBar.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/SupportAccessQueue.tsx",
       "src/settings/AccountSecuritySettings.tsx"
@@ -6015,6 +6047,7 @@
       "src/components/layout/TopBar.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedPeriodsWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
@@ -6040,9 +6073,13 @@
     "LockKeyholeIcon": [
       "src/components/products/form/AdvancedStockPanel.tsx"
     ],
+    "LockOpen": [
+      "src/integration/ConnectedPeriodsWorkspace.tsx"
+    ],
     "LogOut": [
       "src/components/layout/TopBar.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/settings/magic/security/SessionsPage.tsx"
     ],
     "Mail": [
@@ -6081,6 +6118,7 @@
       "src/settings/magic/security/SessionsPage.tsx"
     ],
     "MonitorSmartphone": [
+      "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/settings/AccountSecuritySettings.tsx",
       "src/settings/magic/settingsSections.ts"
     ],
@@ -6373,15 +6411,18 @@
       "src/components/finance/FinanceRecordDialogs.tsx",
       "src/components/purchases/ConnectedPurchaseDraftsPanel.tsx",
       "src/integration/ConnectedAuditLedgerWorkspace.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedDaybookWorkspace.tsx",
       "src/integration/ConnectedExpensesWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
+      "src/integration/ConnectedPeriodsWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Reports.tsx",
@@ -6404,6 +6445,7 @@
       "src/components/sales/ConnectedSalesInvoicesPanel.tsx",
       "src/components/sales/ConnectedSalesReturnHistoryPanel.tsx",
       "src/components/sales/ConnectedSalesReturnSourceReview.tsx",
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
@@ -6534,6 +6576,7 @@
       "src/settings/TenantSettingsPage.tsx"
     ],
     "ShieldAlert": [
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
@@ -6544,6 +6587,7 @@
       "src/integration/ConnectedAuditLedgerWorkspace.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/magic-saas/components/saas/CheckoutDialog.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
@@ -6697,6 +6741,7 @@
       "src/integration/ConnectedFinanceWorkspace.tsx"
     ],
     "Upload": [
+      "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedPartiesWorkspace.tsx",
       "src/integration/ConnectedPartyImportDialog.tsx",
       "src/integration/ConnectedProductImportDialog.tsx",

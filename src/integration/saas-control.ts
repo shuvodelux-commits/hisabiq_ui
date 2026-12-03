@@ -449,11 +449,58 @@ export async function fetchSaasTenants(search?: string, status?: string): Promis
   return decodeSaasTenants(await saasApiJson('GET', path));
 }
 
+export interface SaasUsageTelemetryRow {
+  usageDate: string;
+  monthlyInvoices: number;
+  activeProducts: number;
+  activeUsers: number;
+  sqliteSizeBytes: number;
+  storageUsedMb: number;
+  dailyWriteOps: number;
+  freeTierAlert: boolean;
+  alertReason: string | null;
+  updatedAt: string;
+}
+
+export function decodeSaasUsageTelemetry(raw: unknown): SaasUsageTelemetryRow[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) invalid('Invalid usageTelemetry list');
+  return raw.map((row) => {
+    if (!isObj(row)) invalid('Invalid usageTelemetry row');
+    const rawAlert = row.free_tier_alert !== undefined ? row.free_tier_alert : row.freeTierAlert;
+    let freeTierAlert: boolean;
+    if (typeof rawAlert === 'boolean') {
+      freeTierAlert = rawAlert;
+    } else if (rawAlert === 0 || rawAlert === 1) {
+      freeTierAlert = rawAlert === 1;
+    } else if (rawAlert === undefined || rawAlert === null) {
+      freeTierAlert = false;
+    } else {
+      invalid('Invalid usageTelemetry.freeTierAlert');
+    }
+    return {
+      usageDate: asStr(row.usage_date ?? row.usageDate, 'usageTelemetry.usageDate'),
+      monthlyInvoices: asNum(row.monthly_invoices ?? row.monthlyInvoices ?? 0, 'usageTelemetry.monthlyInvoices'),
+      activeProducts: asNum(row.active_products ?? row.activeProducts ?? 0, 'usageTelemetry.activeProducts'),
+      activeUsers: asNum(row.active_users ?? row.activeUsers ?? 0, 'usageTelemetry.activeUsers'),
+      sqliteSizeBytes: asNum(row.sqlite_size_bytes ?? row.sqliteSizeBytes ?? 0, 'usageTelemetry.sqliteSizeBytes'),
+      storageUsedMb: asNum(row.storage_used_mb ?? row.storageUsedMb ?? 0, 'usageTelemetry.storageUsedMb'),
+      dailyWriteOps: asNum(row.daily_write_ops ?? row.dailyWriteOps ?? 0, 'usageTelemetry.dailyWriteOps'),
+      freeTierAlert,
+      alertReason: asNullableStr(row.alert_reason ?? row.alertReason, 'usageTelemetry.alertReason'),
+      updatedAt: asStr(row.updated_at ?? row.updatedAt ?? '', 'usageTelemetry.updatedAt'),
+    };
+  });
+}
+
 export async function fetchSaasTenantDetail(tenantId: string): Promise<Record<string, unknown>> {
   const raw = await saasApiJson('GET', `/api/v1/saas/tenants/${encodeURIComponent(tenantId)}`);
   const d = unwrapData(raw);
   if (!isObj(d)) invalid('Invalid tenant detail');
-  return d;
+  return {
+    ...d,
+    usageTelemetry: decodeSaasUsageTelemetry(d.usageTelemetry),
+  };
 }
 
 export async function updateSaasTenant(
