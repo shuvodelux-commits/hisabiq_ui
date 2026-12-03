@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { CalendarClock, type LucideIcon } from 'lucide-react';
 import { PageBoundary } from '../components/layout/PageBoundary';
 import { ConnectedWorkspaceGate } from './ConnectedWorkspaceGate.tsx';
 import { useSession } from './SessionProvider.tsx';
@@ -9,6 +10,16 @@ import { TeamSettings } from '../settings/magic/TeamSettings';
 import { InvoiceStudio } from '../settings/magic/invoice/InvoiceStudio';
 import { settingsSections } from '../settings/magic/settingsSections';
 import { SettingsDialog } from '../settings/ui';
+import { ConnectedBackupWorkspace } from './ConnectedBackupWorkspace.tsx';
+import { ConnectedPeriodsWorkspace } from './ConnectedPeriodsWorkspace.tsx';
+import { ConnectedSecurityWorkspace } from './ConnectedSecurityWorkspace.tsx';
+
+interface ConnectedNavItem {
+  id: string;
+  label: string;
+  bn: string;
+  icon: LucideIcon;
+}
 
 /** Connected-only Settings; never mount the demo AppShell or cash/finance stores. */
 export function ConnectedSettingsWorkspace({ embedded = false }: { embedded?: boolean } = {}) {
@@ -41,11 +52,18 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
   useEffect(() => { setDirty(false); setPendingUrl(null); }, [principalKey, section]);
 
   if (snapshot.status !== 'authenticated') return null;
+  const normalizedSection = section === 'backup' ? 'data' : section === 'sessions' ? 'security' : section;
+
   const canBusiness = snapshot.permissions.includes('settings.setting.view');
   const canUsers = snapshot.permissions.includes('user.account.view');
   const canRoles = snapshot.permissions.includes('user.role.view');
   const canTeam = canUsers || canRoles;
   const canInvoices = snapshot.permissions.includes('sale.invoice.view');
+  const canViewBackup = snapshot.permissions.includes('backup.view');
+  const canManageBackup = canViewBackup && snapshot.permissions.includes('backup.manage');
+  const canPeriods = snapshot.permissions.includes('periods.view');
+  const canClosePeriods = canPeriods && snapshot.permissions.includes('periods.close');
+  const canReopenPeriods = canPeriods && snapshot.permissions.includes('periods.reopen');
   const canEditBusiness = snapshot.permissions.includes('settings.setting.edit');
   const canEditFinance = snapshot.permissions.includes('settings.module.toggle');
   const canEditTeam =
@@ -55,20 +73,56 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
     snapshot.permissions.includes('user.role.manage');
   const canEditInvoices = snapshot.permissions.includes('settings.setting.edit');
 
-  const destinations = settingsSections.filter(item =>
+  const coreDestinations: ConnectedNavItem[] = settingsSections.filter(item =>
     ((item.id === 'business' || item.id === 'finance') && canBusiness) ||
-    (item.id === 'team' && canTeam) || (item.id === 'invoices' && canInvoices));
-  if (!section && !connectedAuthorizationPending) {
+    (item.id === 'team' && canTeam) ||
+    (item.id === 'invoices' && canInvoices) ||
+    (item.id === 'data' && canViewBackup) ||
+    item.id === 'security');
+  const destinations: ConnectedNavItem[] = [];
+  for (const item of coreDestinations) {
+    destinations.push(item);
+    if (item.id === 'finance' && canPeriods) {
+      destinations.push({
+        id: 'periods',
+        label: 'Accounting periods',
+        bn: 'হিসাবকাল লক',
+        icon: CalendarClock,
+      });
+    }
+  }
+  if (canPeriods && !destinations.some((d) => d.id === 'periods')) {
+    destinations.unshift({
+      id: 'periods',
+      label: 'Accounting periods',
+      bn: 'হিসাবকাল লক',
+      icon: CalendarClock,
+    });
+  }
+
+  if (!normalizedSection && !connectedAuthorizationPending) {
     if (destinations.length > 0) {
       return <Navigate to={'/app/settings/' + destinations[0].id} replace />;
     }
   }
-  const authorized = ((section === 'business' || section === 'finance') && canBusiness) ||
-    (section === 'team' && canTeam) ||
-    (section === 'invoices' && canInvoices);
-  const supported = section === '' || section === 'business' || section === 'finance' || section === 'team' || section === 'invoices';
-  const business = settingsSections.find(item => item.id === 'business')!;
-  const finance = settingsSections.find(item => item.id === 'finance')!;
+  const authorized =
+    ((normalizedSection === 'business' || normalizedSection === 'finance') && canBusiness) ||
+    (normalizedSection === 'team' && canTeam) ||
+    (normalizedSection === 'invoices' && canInvoices) ||
+    (normalizedSection === 'data' && canViewBackup) ||
+    (normalizedSection === 'periods' && canPeriods) ||
+    normalizedSection === 'security';
+  const supported =
+    normalizedSection === '' ||
+    normalizedSection === 'business' ||
+    normalizedSection === 'finance' ||
+    normalizedSection === 'team' ||
+    normalizedSection === 'invoices' ||
+    normalizedSection === 'data' ||
+    normalizedSection === 'periods' ||
+    normalizedSection === 'security';
+  const business = settingsSections.find(item => item.id === 'business');
+  const finance = settingsSections.find(item => item.id === 'finance');
 
   const navigateWithDraft = (url: string, event: React.MouseEvent) => {
     if (!dirty) return;
@@ -88,14 +142,24 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
     <p role="alert" className="rounded-md border border-ink-100 p-4 text-sm text-ink-600">
       You do not have permission to view this section. · এই অংশ দেখার অনুমতি নেই।
     </p>
-  ) : section === 'invoices' ? (
+  ) : normalizedSection === 'invoices' ? (
     <InvoiceStudio key={principalKey} canEdit={canEditInvoices} onDirtyChange={setDirty} />
-  ) : section === 'business' ? (
+  ) : normalizedSection === 'business' && business ? (
     <GeneralSettingsSection key={`${principalKey}:business`} section={business}
       canEdit={canEditBusiness} onDirtyChange={setDirty} />
-  ) : section === 'finance' ? (
+  ) : normalizedSection === 'finance' && finance ? (
     <GeneralSettingsSection key={`${principalKey}:finance`} section={finance}
       canEdit={canEditFinance} onDirtyChange={setDirty} />
+  ) : normalizedSection === 'data' ? (
+    <ConnectedBackupWorkspace key={`${principalKey}:data`} canManage={canManageBackup} />
+  ) : normalizedSection === 'periods' ? (
+    <ConnectedPeriodsWorkspace
+      key={`${principalKey}:periods`}
+      canClose={canClosePeriods}
+      canReopen={canReopenPeriods}
+    />
+  ) : normalizedSection === 'security' ? (
+    <ConnectedSecurityWorkspace key={`${principalKey}:security`} />
   ) : (
     <TeamSettings key={principalKey} canEdit={canEditTeam} onDirtyChange={setDirty} />
   );
@@ -122,10 +186,10 @@ function ConnectedSettingsContent({ section, embedded = false }: { section: stri
             const Icon = item.icon;
             const target = '/app/settings/' + item.id;
             return <Link key={item.id} to={target}
-              aria-current={section === item.id ? 'page' : undefined}
+              aria-current={normalizedSection === item.id ? 'page' : undefined}
               onClick={event => navigateWithDraft(target, event)}
               className={'flex items-center gap-2 rounded-md px-3 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 ' +
-                (section === item.id ? 'bg-accent font-medium text-ink' : 'bg-card text-ink-600 hover:bg-ink-50')}>
+                (normalizedSection === item.id ? 'bg-accent font-medium text-ink' : 'bg-card text-ink-600 hover:bg-ink-50')}>
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               <span>{item.label}<span className="ml-1.5 font-bn text-[11px] text-ink-500">{item.bn}</span></span>
             </Link>;

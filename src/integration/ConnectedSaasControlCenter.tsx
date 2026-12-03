@@ -33,6 +33,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/
 import {
   createSupportAccessRequest,
   fetchSaasAuditLog,
+  type SaasUsageTelemetryRow,
   fetchSaasPayments,
   fetchSaasReportsSummary,
   fetchSaasTenantDetail,
@@ -515,6 +516,10 @@ function TenantWorkspacePanel({ tenantId }: { tenantId: string }) {
 
   const tenant = (detail?.tenant as Record<string, unknown> | undefined) ?? {};
   const diagnostics = (detail?.diagnostics as Record<string, unknown> | null | undefined) ?? null;
+  const usageTelemetry = Array.isArray(detail?.usageTelemetry)
+    ? (detail.usageTelemetry as SaasUsageTelemetryRow[])
+    : [];
+  const showUsageTelemetry = diagnostics !== null || usageTelemetry.length > 0;
 
   return (
     <div className="space-y-4" data-saas-panel="tenant-workspace">
@@ -534,6 +539,67 @@ function TenantWorkspacePanel({ tenantId }: { tenantId: string }) {
       </div>
       {error && <div role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
       {notice && <div role="status" className="rounded-lg bg-success-bg px-3 py-2 text-[13px] text-success">{notice}</div>}
+
+      {showUsageTelemetry && (
+        <section className="space-y-2 rounded-xl border border-border bg-card p-4 shadow-card" data-saas-usage-telemetry="">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink">Daily Usage Telemetry & Cloudflare Free-Tier Alerts</h2>
+            <span className="text-[11px] text-ink-500">Last 14 metered days</span>
+          </div>
+          {usageTelemetry.length === 0 ? (
+            <p className="text-[12px] text-ink-500">
+              No daily metering roll-ups recorded yet for this business. Nightly DO alarm or manual maintenance writes daily rows here.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table data-erp-table="" className="w-full text-left text-[13px]">
+                <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
+                  <tr>
+                    <th className="px-3 py-2">Date</th>
+                    <th className="px-3 py-2">Monthly Invoices</th>
+                    <th className="px-3 py-2">Products</th>
+                    <th className="px-3 py-2">Users</th>
+                    <th className="px-3 py-2">Storage (MB)</th>
+                    <th className="px-3 py-2">Write Ops</th>
+                    <th className="px-3 py-2">Free-Tier Alert</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {usageTelemetry.map((row) => (
+                    <tr key={row.usageDate} data-saas-telemetry-row={row.usageDate}>
+                      <td className="px-3 py-2 font-medium text-ink">{row.usageDate}</td>
+                      <td className="px-3 py-2 text-ink">{row.monthlyInvoices}</td>
+                      <td className="px-3 py-2 text-ink">{row.activeProducts}</td>
+                      <td className="px-3 py-2 text-ink">{row.activeUsers}</td>
+                      <td className="px-3 py-2 text-ink">{row.storageUsedMb.toFixed(2)}</td>
+                      <td className="px-3 py-2 text-ink">{row.dailyWriteOps}</td>
+                      <td className="px-3 py-2">
+                        {row.freeTierAlert ? (
+                          <div>
+                            <Badge variant="outline" className="border-warning/40 bg-warning-bg text-warning">
+                              50% Free-Tier Alert
+                            </Badge>
+                            {row.alertReason && (
+                              <div data-table-helper="" className="text-[11px] text-ink-500">
+                                {row.alertReason}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <Badge variant="outline" className="border-success/40 bg-success-bg text-success">
+                            Healthy
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
       {diagnostics && (
         <div className="rounded-xl border border-border bg-card p-4 shadow-card">
           <h2 className="text-sm font-semibold text-ink">Live TenantDO Diagnostics</h2>
