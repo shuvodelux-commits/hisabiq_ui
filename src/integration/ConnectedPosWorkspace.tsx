@@ -15,6 +15,7 @@ import {
   Trash2,
   User,
   Wallet,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -41,6 +42,13 @@ import { ApiError } from './errors.ts';
 import { generateOperationId } from './operation.ts';
 import { readMoneyAccounts, type ServerMoneyAccount } from './accounts.ts';
 import { canViewAnyMoneyAccount, formatMinorBdt } from './money-writes.ts';
+import {
+  enqueueOfflineOperation,
+  flushOfflineOutbox,
+  getOrCreateTenantDeviceIdentity,
+  listOutboxOperations,
+  readOfflineSnapshotCache,
+} from './offline-idb.ts';
 import {
   readPosCustomers,
   readPosCustomerStanding,
@@ -129,6 +137,79 @@ export function ConnectedPosWorkspace() {
   const canSeeSales = canViewSales(permissions);
   const canSeeCustomers = permissions.includes('party.customer.view');
   const canSeeMoney = canViewAnyMoneyAccount(permissions);
+  const canOfflinePush = permissions.includes('offline.sync.push');
+  const tenantId = isAuth ? snapshot.tenantId : '';
+
+  // Browser online state + local IndexedDB offline outbox status (zero extra network calls on load)
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [offlineSnapshotReady, setOfflineSnapshotReady] = useState(false);
+  const [offlinePendingCount, setOfflinePendingCount] = useState(0);
+  const [offlineSyncing, setOfflineSyncing] = useState(false);
+
+  const refreshOfflineOutboxState = useCallback(async () => {
+    const expectedId = identityRef.current;
+    if (!tenantId) {
+      setOfflineSnapshotReady(false);
+      setOfflinePendingCount(0);
+      return;
+    }
+    try {
+      const [snap, pending] = await Promise.all([
+        readOfflineSnapshotCache(tenantId),
+        listOutboxOperations(tenantId, 'PENDING'),
+      ]);
+      if (identityRef.current !== expectedId) return;
+      setOfflineSnapshotReady(Boolean(snap));
+      setOfflinePendingCount(pending.length);
+    } catch {
+      if (identityRef.current !== expectedId) return;
+      setOfflineSnapshotReady(false);
+      setOfflinePendingCount(0);
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    void refreshOfflineOutboxState();
+  }, [refreshOfflineOutboxState]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const handleSyncOfflineQueue = async () => {
+    if (!tenantId || !tokenRef.current) return;
+    const expectedId = identityRef.current;
+    setOfflineSyncing(true);
+    try {
+      const identity = await getOrCreateTenantDeviceIdentity(tenantId);
+      const summary = await flushOfflineOutbox(tokenRef.current, tenantId, identity.deviceKey);
+      if (identityRef.current !== expectedId) return;
+      await refreshOfflineOutboxState();
+      if (identityRef.current !== expectedId) return;
+      toast.success(
+        text(
+          `Synced offline queue: ${summary.appliedCount} applied, ${summary.conflictCount + summary.quarantinedCount} conflict(s).`,
+          `অফলাইন কিউ সিঙ্ক সম্পন্ন: ${summary.appliedCount}টি পোস্ট, ${summary.conflictCount + summary.quarantinedCount}টি সমস্যা।`,
+        ),
+      );
+      void loadLookups();
+      void loadProducts('', '');
+      void cash?.refresh();
+    } catch (err) {
+      if (identityRef.current !== expectedId) return;
+      toast.error(errorMessage(err, text('Could not sync offline queue', 'অফলাইন কিউ সিঙ্ক করা যায়নি')));
+    } finally {
+      if (identityRef.current === expectedId) setOfflineSyncing(false);
+    }
+  };
 
   // Catalog & lookup state
   const [searchQuery, setSearchQuery] = useState('');
@@ -934,29 +1015,71 @@ export function ConnectedPosWorkspace() {
           : 'CHANGE';
 
     const expectedId = identityRef.current;
+    const saleBody = {
+      partyId: selectedPartyId || null,
+      businessDate,
+      dueDate: selectedPartyId && validatedDueMinor > 0 && dueDate ? dueDate : null,
+      notes: notes.trim() || null,
+      discountMinor: validated.invoiceDiscountMinor,
+      applyRounding,
+      overpaymentMode: submitOverpaymentMode,
+      draftId: activeDraftId,
+      lines: validated.parsedLines.map((x) => ({
+        productId: x.line.productId,
+        qtyMilli: x.qtyMilli,
+        unitPriceMinor: x.unitPriceMinor,
+        lineDiscountMinor: x.lineDiscountMinor,
+      })),
+      payments: validatedPayments,
+    };
+
+    const queueInIndexedDb = async (includeDraftId: boolean) => {
+      if (!isAuth) return;
+      const netItemsTotalMinor = validatedTotals.itemsTotalMinor - validatedTotals.lineDiscountTotalMinor;
+      const appliedPaidMinor = Math.min(validatedPaidMinor, validatedTotals.grandTotalMinor);
+      const queued = await enqueueOfflineOperation(snapshot.tenantId, {
+        operationId: saleOpIdRef.current,
+        type: 'SALE_CREATE',
+        userId: snapshot.userId,
+        businessDate,
+        payload: {
+          partyId: saleBody.partyId,
+          businessDate: saleBody.businessDate,
+          dueDate: saleBody.dueDate,
+          notes: saleBody.notes,
+          discountMinor: saleBody.discountMinor,
+          applyRounding: saleBody.applyRounding,
+          overpaymentMode: saleBody.overpaymentMode,
+          ...(includeDraftId && saleBody.draftId ? { draftId: saleBody.draftId } : {}),
+          lines: saleBody.lines,
+          payments: saleBody.payments,
+        },
+        clientResultDigest: {
+          itemsTotalMinor: netItemsTotalMinor,
+          discountMinor: validated.invoiceDiscountMinor,
+          grandTotalMinor: validatedTotals.grandTotalMinor,
+          paidMinor: appliedPaidMinor,
+          dueMinor: validatedDueMinor,
+        },
+      });
+      if (identityRef.current !== expectedId) return;
+      clearCart();
+      await refreshOfflineOutboxState();
+      toast.success(
+        text(
+          `Offline sale ${queued.documentNumber ?? `#${queued.localSeq}`} queued in browser IndexedDB`,
+          `অফলাইন বিক্রি ${queued.documentNumber ?? `#${queued.localSeq}`} ব্রাউজার কিউতে সংরক্ষিত হয়েছে`,
+        ),
+      );
+    };
+
     setSubmitting(true);
     try {
-      const sale = await postConnectedSale(
-        tokenRef.current,
-        {
-          partyId: selectedPartyId || null,
-          businessDate,
-          dueDate: selectedPartyId && validatedDueMinor > 0 && dueDate ? dueDate : null,
-          notes: notes.trim() || null,
-          discountMinor: validated.invoiceDiscountMinor,
-          applyRounding,
-          overpaymentMode: submitOverpaymentMode,
-          draftId: activeDraftId,
-          lines: validated.parsedLines.map((x) => ({
-            productId: x.line.productId,
-            qtyMilli: x.qtyMilli,
-            unitPriceMinor: x.unitPriceMinor,
-            lineDiscountMinor: x.lineDiscountMinor,
-          })),
-          payments: validatedPayments,
-        },
-        saleOpIdRef.current,
-      );
+      if (!isOnline && offlineSnapshotReady && canOfflinePush) {
+        await queueInIndexedDb(false);
+        return;
+      }
+      const sale = await postConnectedSale(tokenRef.current, saleBody, saleOpIdRef.current);
       if (identityRef.current !== expectedId) return;
       setPostedSale(sale);
       clearCart();
@@ -966,6 +1089,10 @@ export function ConnectedPosWorkspace() {
       void cash?.refresh();
     } catch (err) {
       if (identityRef.current !== expectedId) return;
+      if (err instanceof ApiError && err.kind === 'network' && offlineSnapshotReady && canOfflinePush) {
+        await queueInIndexedDb(true);
+        return;
+      }
       const msg = errorMessage(err, text('Could not post sale', 'বিক্রি পোস্ট করা যায়নি'));
       setSubmitError(msg);
       toast.error(msg);
@@ -1065,6 +1192,50 @@ export function ConnectedPosWorkspace() {
           </div>
         }
       />
+
+      {(!isOnline || offlinePendingCount > 0) && (
+        <div
+          role="status"
+          data-pos-offline-banner=""
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/80 px-4 py-2.5 text-[13px] text-teal-900"
+        >
+          <div className="flex items-center gap-2">
+            <WifiOff className="size-4 shrink-0 text-teal-700" aria-hidden="true" />
+            <span>
+              {!isOnline
+                ? offlineSnapshotReady
+                  ? text(
+                      'Offline mode active · Sales will queue in browser IndexedDB for authoritative sync on reconnect.',
+                      'অফলাইন মোড চালু · বিক্রি ব্রাউজার IndexedDB কিউতে সংরক্ষিত হবে এবং নেট এলে সিঙ্ক হবে।',
+                    )
+                  : text(
+                      'Browser is offline · Authorize this device and download an offline snapshot in Settings → Offline selling to sell offline.',
+                      'ব্রাউজার অফলাইন · অফলাইনে বিক্রি করতে সেটিংস → অফলাইন বিক্রি থেকে এই ডিভাইস অনুমোদন ও স্ন্যাপশট ডাউনলোড করুন।',
+                    )
+                : text(
+                    `${offlinePendingCount} queued offline sale${offlinePendingCount === 1 ? '' : 's'} waiting to sync.`,
+                    `${offlinePendingCount}টি অফলাইন বিক্রি সিঙ্কের অপেক্ষায় আছে।`,
+                  )}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {isOnline && offlinePendingCount > 0 && canOfflinePush && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={offlineSyncing}
+                onClick={() => void handleSyncOfflineQueue()}
+              >
+                <RefreshCw className={`mr-1.5 size-3.5 ${offlineSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                {offlineSyncing ? text('Syncing…', 'সিঙ্ক হচ্ছে…') : text('Sync now', 'এখনই সিঙ্ক করুন')}
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={() => navigate('/app/settings/offline')}>
+              {text('Offline settings', 'অফলাইন সেটিংস')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {cashBlockedBySession && (
         <div

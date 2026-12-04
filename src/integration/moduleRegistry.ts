@@ -30,7 +30,7 @@ const REGISTRY: Record<string, ConnectedModuleDescriptor> = {
   reconciliation: { id: 'reconciliation', label: 'Reconciliation', bn: 'রিকনসিলিয়েশন', status: 'pending', targetPhase: 'Phase 7' },
   'online-sales': { id: 'online-sales', label: 'Online Sales & COD', bn: 'অনলাইন বিক্রি', status: 'pending', targetPhase: 'Phase 7' },
   notifications: { id: 'notifications', label: 'Notifications', bn: 'নোটিফিকেশন', status: 'pending', targetPhase: 'Phase 7' },
-  'recycle-bin': { id: 'recycle-bin', label: 'Recycle Bin', bn: 'রিসাইকেল বিন', status: 'pending', targetPhase: 'Phase 8' },
+  'recycle-bin': { id: 'recycle-bin', label: 'Recycle Bin', bn: 'রিসাইকেল বিন', status: 'live', targetPhase: 'Phase 8C' },
   subscription: { id: 'subscription', label: 'Subscription', bn: 'সাবস্ক্রিপশন', status: 'live', targetPhase: 'Phase 8A' },
   support: { id: 'support', label: 'Support', bn: 'সাপোর্ট', status: 'live', targetPhase: 'Phase 8A' },
   reports: { id: 'reports', label: 'Reports', bn: 'রিপোর্ট', status: 'pending', targetPhase: 'Reports phase' },

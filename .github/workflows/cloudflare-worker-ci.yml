@@ -25,6 +25,7 @@ on:
       - 'scripts/phase6b-connected-expenses-ops-e2e.cjs'
       - 'scripts/phase8a2-connected-saas-portal-e2e.cjs'
       - 'scripts/phase8b2-connected-backup-periods-security-e2e.cjs'
+      - 'scripts/phase8c2-connected-recycle-offline-e2e.cjs'
       - 'tests/phase1bConnectedAppShell.test.ts'
       - 'tests/phase2bConnectedSettingsTeamInvoice.test.ts'
       - 'tests/phase3bConnectedProducts.test.ts'
@@ -35,6 +36,7 @@ on:
       - 'tests/phase6bConnectedExpensesOps.test.ts'
       - 'tests/phase8a2SaasControlContracts.test.mjs'
       - 'tests/phase8b2ConnectedBackupPeriodsSecurity.test.ts'
+      - 'tests/phase8c2ConnectedRecycleOffline.test.ts'
       - 'tests/workerAuthContract.test.ts'
       - 'tests/workerPhase2Contract.test.ts'
       - 'tests/workerPhase3Contract.test.ts'
@@ -86,12 +88,12 @@ jobs:
 
       - name: Connected contract & shell unit tests
         run: |
-          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/workerPhase5aContract.test.ts tests/workerPhase5bContract.test.ts tests/workerPhase6aContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts tests/phase4dConnectedMoneyCashCounter.test.ts tests/phase5cConnectedPosSales.test.ts tests/phase5dConnectedPurchases.test.ts tests/phase6bConnectedExpensesOps.test.ts tests/phase8a2SaasControlContracts.test.mjs tests/phase8b2ConnectedBackupPeriodsSecurity.test.ts
+          node --experimental-strip-types --test tests/workerAuthContract.test.ts tests/workerPhase2Contract.test.ts tests/workerPhase3Contract.test.ts tests/workerPhase4Contract.test.ts tests/workerPhase4cContract.test.ts tests/workerPhase5aContract.test.ts tests/workerPhase5bContract.test.ts tests/workerPhase6aContract.test.ts tests/phase1bConnectedAppShell.test.ts tests/phase2bConnectedSettingsTeamInvoice.test.ts tests/phase3bConnectedProducts.test.ts tests/phase4bConnectedParties.test.ts tests/phase4dConnectedMoneyCashCounter.test.ts tests/phase5cConnectedPosSales.test.ts tests/phase5dConnectedPurchases.test.ts tests/phase6bConnectedExpensesOps.test.ts tests/phase8a2SaasControlContracts.test.mjs tests/phase8b2ConnectedBackupPeriodsSecurity.test.ts tests/phase8c2ConnectedRecycleOffline.test.ts
 
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B + 3B + 4B + 4D + 5C + 5D + 6B + 8A-2 + 8B-2)
+      - name: Connected same-origin Wrangler Dev Playwright E2E (Phase 1B + 2B + 3B + 4B + 4D + 5C + 5D + 6B + 8A-2 + 8B-2 + 8C-2)
         run: |
           npm run test:e2e:phase1b
           npm run test:e2e:phase2b
@@ -103,6 +105,7 @@ jobs:
           npm run test:e2e:phase6b
           npm run test:e2e:phase8a2
           npm run test:e2e:phase8b2
+          npm run test:e2e:phase8c2
 
       - name: Worker bundle dry-run
         run: |
