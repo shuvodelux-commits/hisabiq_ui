@@ -3,6 +3,34 @@ import { isValidCalendarDate, MAX_QTY_MILLI } from './catalogValidation.ts';
 import { MAX_MONEY_MINOR, parseMoneyAccountCode, type ParsedAccountCode } from './moneyValidation.ts';
 import { isUlid } from './ulid.ts';
 
+function validateUniqueSerialUnitIds(
+  raw: unknown,
+  field: string,
+  seenGlobal: Set<string>,
+): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || raw.length > 500) {
+    throw new DomainError('VALIDATION_ERROR', `${field} must be an array of at most 500 ULIDs`, 400, { field });
+  }
+  const out: string[] = [];
+  for (let j = 0; j < raw.length; j += 1) {
+    const val = raw[j];
+    if (typeof val !== 'string' || !isUlid(val)) {
+      throw new DomainError('VALIDATION_ERROR', `${field}[${j}] must be a valid ULID`, 400, {
+        field: `${field}[${j}]`,
+      });
+    }
+    if (seenGlobal.has(val)) {
+      throw new DomainError('VALIDATION_ERROR', `Duplicate serialUnitId "${val}" in request`, 400, {
+        field: `${field}[${j}]`,
+      });
+    }
+    seenGlobal.add(val);
+    out.push(val);
+  }
+  return out;
+}
+
 export type PosStockStatus = 'IN_STOCK' | 'LOW_STOCK' | 'ZERO_STOCK' | 'NEGATIVE_STOCK';
 export type PosRankingMode = 'LEGACY' | 'GLOBAL_V2';
 export type SaleOriginMode = 'ONLINE' | 'OFFLINE';
@@ -343,6 +371,7 @@ export interface ValidatedSaleLineInput {
   unitPriceMinor: number | null;
   lineDiscountMinor: number;
   displayName: string | null;
+  serialUnitIds: string[];
 }
 
 export interface ValidatedSalePaymentInput {
@@ -554,6 +583,7 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
     });
   }
 
+  const seenSaleSerialIds = new Set<string>();
   const lines: ValidatedSaleLineInput[] = obj.lines.map((entry, idx) => {
     const lineObj = assertRecord(entry, `lines[${idx}] must be an object`);
     assertAllowedKeys(lineObj, [
@@ -563,6 +593,7 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
       'unitPriceMinor',
       'lineDiscountMinor',
       'displayName',
+      'serialUnitIds',
     ]);
     if (typeof lineObj.productId !== 'string' || !isUlid(lineObj.productId)) {
       throw new DomainError('VALIDATION_ERROR', `lines[${idx}].productId must be a valid ULID`, 400, {
@@ -588,6 +619,11 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
         ? 0
         : assertSafeInt(lineObj.lineDiscountMinor, `lines[${idx}].lineDiscountMinor`, 0, MAX_MONEY_MINOR);
     const displayName = assertOptionalNullableString(lineObj.displayName, `lines[${idx}].displayName`, 120);
+    const serialUnitIds = validateUniqueSerialUnitIds(
+      lineObj.serialUnitIds,
+      `lines[${idx}].serialUnitIds`,
+      seenSaleSerialIds,
+    );
     return {
       productId: lineObj.productId,
       qtyMilli,
@@ -595,6 +631,7 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
       unitPriceMinor,
       lineDiscountMinor,
       displayName,
+      serialUnitIds,
     };
   });
 
@@ -749,6 +786,7 @@ export function validateSaleVoidInput(raw: unknown): ValidatedSaleVoidInput {
 export interface ValidatedSalesReturnLineInput {
   saleLineId: string;
   qty: number;
+  serialUnitIds: string[];
 }
 
 export interface ValidatedSalesReturnCreateInput {
@@ -806,9 +844,10 @@ export function validateSalesReturnCreateInput(raw: unknown): ValidatedSalesRetu
     });
   }
   const seenLineIds = new Set<string>();
+  const seenReturnSerialIds = new Set<string>();
   const lines: ValidatedSalesReturnLineInput[] = obj.lines.map((entry, idx) => {
     const lineObj = assertRecord(entry, `lines[${idx}] must be an object`);
-    assertAllowedKeys(lineObj, ['saleLineId', 'qty']);
+    assertAllowedKeys(lineObj, ['saleLineId', 'qty', 'serialUnitIds']);
     if (typeof lineObj.saleLineId !== 'string' || !isUlid(lineObj.saleLineId)) {
       throw new DomainError('VALIDATION_ERROR', `lines[${idx}].saleLineId must be a valid ULID`, 400, {
         field: `lines[${idx}].saleLineId`,
@@ -821,7 +860,12 @@ export function validateSalesReturnCreateInput(raw: unknown): ValidatedSalesRetu
     }
     seenLineIds.add(lineObj.saleLineId);
     const qty = assertSafeInt(lineObj.qty, `lines[${idx}].qty`, 1, MAX_QTY_MILLI);
-    return { saleLineId: lineObj.saleLineId, qty };
+    const serialUnitIds = validateUniqueSerialUnitIds(
+      lineObj.serialUnitIds,
+      `lines[${idx}].serialUnitIds`,
+      seenReturnSerialIds,
+    );
+    return { saleLineId: lineObj.saleLineId, qty, serialUnitIds };
   });
 
   const refundMinor =

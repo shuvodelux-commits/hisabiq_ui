@@ -530,7 +530,7 @@ export function listDaybook(
   // Strict cost-redaction guard (always enforced when inventory.cost.view is absent)
   if (!canViewCost) {
     clauses.push(
-      `je.source_type NOT IN ('PURCHASE', 'PURCHASE_LANDED_COST', 'PURCHASE_VOID', 'PURCHASE_RETURN', 'INVENTORY_ADJUSTMENT', 'STOCK_OPENING', 'OPENING_STOCK_IMPORT')`,
+      `je.source_type NOT IN ('PURCHASE', 'PURCHASE_LANDED_COST', 'PURCHASE_VOID', 'PURCHASE_RETURN', 'INVENTORY_ADJUSTMENT', 'STOCK_OPENING', 'OPENING_STOCK_IMPORT', 'WARRANTY_REPLACEMENT')`,
     );
   }
 
@@ -544,7 +544,10 @@ export function listDaybook(
     const canBank = permissions.has('bank.account.view') || permissions.has('money.account.manage');
 
     if (permissions.has('sale.invoice.view')) {
-      allowedSourceTypes.push('SALE', 'SALE_VOID', 'SALE_RETURN', 'SALES_RETURN');
+      allowedSourceTypes.push('SALE', 'SALE_VOID', 'SALE_RETURN', 'SALES_RETURN', 'WARRANTY_REFUND', 'WARRANTY_RECOVERY');
+      if (canViewCost) {
+        allowedSourceTypes.push('WARRANTY_REPLACEMENT');
+      }
     }
     if (permissions.has('party.customer.view')) {
       allowedSourceTypes.push('CUSTOMER_PAYMENT', 'CUSTOMER_PAYMENT_VOID', 'OPENING_BALANCE', 'OPENING_BALANCE_REVERSAL');
@@ -913,6 +916,15 @@ export interface GlobalSearchDto {
     grandTotalMinor: number;
     status: string;
   }>;
+  warrantyClaims: Array<{
+    id: string;
+    number: string;
+    customerName: string;
+    productName: string;
+    serialNo: string | null;
+    claimDate: string;
+    status: string;
+  }>;
 }
 
 export function runGlobalSearch(
@@ -932,6 +944,7 @@ export function runGlobalSearch(
     purchases: [],
     expenses: [],
     quotations: [],
+    warrantyClaims: [],
   };
 
   if (permissions.has('catalog.product.view')) {
@@ -1149,6 +1162,40 @@ export function runGlobalSearch(
         validUntil: q.valid_until,
         grandTotalMinor: q.grand_total_minor,
         status: q.status === 'SENT' && q.valid_until < todayDate ? 'EXPIRED' : q.status,
+      }));
+
+    const wcWhere = canSearchCustomerPhone
+      ? `(LOWER(number) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(serial_no, '')) LIKE ? ESCAPE '\\' OR LOWER(invoice_number) LIKE ? ESCAPE '\\' OR LOWER(product_name) LIKE ? ESCAPE '\\' OR LOWER(customer_name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(customer_phone, '')) LIKE ? ESCAPE '\\')`
+      : `(LOWER(number) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(serial_no, '')) LIKE ? ESCAPE '\\' OR LOWER(invoice_number) LIKE ? ESCAPE '\\' OR LOWER(product_name) LIKE ? ESCAPE '\\' OR LOWER(customer_name) LIKE ? ESCAPE '\\')`;
+    const wcParams: SqlStorageValue[] = canSearchCustomerPhone
+      ? [like, like, like, like, like, like, limit]
+      : [like, like, like, like, like, limit];
+    result.warrantyClaims = ctx.sql
+      .exec<{
+        id: string;
+        number: string;
+        customer_name: string;
+        product_name: string;
+        serial_no: string | null;
+        claim_date: string;
+        status: string;
+      }>(
+        `SELECT id, number, customer_name, product_name, serial_no, claim_date, status
+         FROM warranty_claims
+         WHERE ${wcWhere}
+         ORDER BY claim_date DESC, id DESC
+         LIMIT ?`,
+        ...wcParams,
+      )
+      .toArray()
+      .map((w) => ({
+        id: w.id,
+        number: w.number,
+        customerName: w.customer_name,
+        productName: w.product_name,
+        serialNo: w.serial_no,
+        claimDate: w.claim_date,
+        status: w.status,
       }));
   }
 

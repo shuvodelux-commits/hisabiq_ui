@@ -207,6 +207,23 @@ import {
   type QuotationStoreContext,
 } from './quotationStore.ts';
 import {
+  createWarrantyClaimTx,
+  listAvailableProductSerials,
+  listWarrantyClaims,
+  lookupWarrantyCandidates,
+  moveWarrantyClaimTx,
+  readPurchaseSerialProgress,
+  readWarrantyClaimDetail,
+  recordPurchaseSerialsTx,
+  type AvailableSerialsListDto,
+  type PurchaseSerialProgressDto,
+  type RecordPurchaseSerialsResultDto,
+  type WarrantyClaimDetailDto,
+  type WarrantyClaimListResultDto,
+  type WarrantyLookupResultDto,
+  type WarrantyStoreContext,
+} from './warrantyStore.ts';
+import {
   addPurchaseLandedCostTx,
   createPurchaseDraftTx,
   listPurchaseDrafts,
@@ -5111,6 +5128,123 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return readQuotationConversionPreview(this.quotationCtx(), perms, quotationId);
+    });
+  }
+
+  // ==========================================================================
+  // Phase 7C-1 (MOD-013): Serial Lifecycle & Warranty Claims RPCs
+  // ==========================================================================
+
+  private warrantyCtx(): WarrantyStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+    };
+  }
+
+  async recordPurchaseSerials(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<RecordPurchaseSerialsResultDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return recordPurchaseSerialsTx(this.warrantyCtx(), perms, actorId, operationId, body, testHooks);
+    });
+  }
+
+  async readPurchaseSerialProgress(
+    tenantId: string,
+    actorId: string,
+    purchaseId: string,
+  ): Promise<RpcResult<PurchaseSerialProgressDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readPurchaseSerialProgress(this.warrantyCtx(), perms, purchaseId);
+    });
+  }
+
+  async listAvailableProductSerials(
+    tenantId: string,
+    actorId: string,
+    productId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<AvailableSerialsListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listAvailableProductSerials(this.warrantyCtx(), perms, productId, query);
+    });
+  }
+
+  async lookupWarrantyClaims(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<WarrantyLookupResultDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return lookupWarrantyCandidates(this.warrantyCtx(), perms, query);
+    });
+  }
+
+  async listWarrantyClaims(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<WarrantyClaimListResultDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listWarrantyClaims(this.warrantyCtx(), perms, query);
+    });
+  }
+
+  async readWarrantyClaimDetail(
+    tenantId: string,
+    actorId: string,
+    claimId: string,
+  ): Promise<RpcResult<WarrantyClaimDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readWarrantyClaimDetail(this.warrantyCtx(), perms, claimId);
+    });
+  }
+
+  async createWarrantyClaim(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<WarrantyClaimDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createWarrantyClaimTx(this.warrantyCtx(), perms, actorId, operationId, body, testHooks);
+    });
+  }
+
+  async moveWarrantyClaim(
+    tenantId: string,
+    actorId: string,
+    claimId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<WarrantyClaimDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return moveWarrantyClaimTx(this.warrantyCtx(), perms, actorId, claimId, operationId, body, testHooks);
     });
   }
 
