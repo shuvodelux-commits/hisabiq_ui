@@ -382,6 +382,7 @@ export interface ValidatedSaleCreateInput {
   originDeviceCode: string | null;
   deviceCreatedAt: string | null;
   presentation: ValidatedSalePresentationInput | null;
+  sourceQuotationId: string | null;
   lines: ValidatedSaleLineInput[];
   payments: ValidatedSalePaymentInput[];
   operationId: string | null;
@@ -444,6 +445,7 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
     'originDeviceCode',
     'deviceCreatedAt',
     'presentation',
+    'sourceQuotationId',
     'lines',
     'payments',
     'operationId',
@@ -536,6 +538,16 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
 
   const presentation = validatePresentation(obj.presentation);
 
+  let sourceQuotationId: string | null = null;
+  if (obj.sourceQuotationId !== undefined && obj.sourceQuotationId !== null) {
+    if (typeof obj.sourceQuotationId !== 'string' || !isUlid(obj.sourceQuotationId)) {
+      throw new DomainError('VALIDATION_ERROR', 'sourceQuotationId must be a valid ULID or null', 400, {
+        field: 'sourceQuotationId',
+      });
+    }
+    sourceQuotationId = obj.sourceQuotationId;
+  }
+
   if (!Array.isArray(obj.lines) || obj.lines.length === 0 || obj.lines.length > 200) {
     throw new DomainError('VALIDATION_ERROR', 'lines must be a non-empty array of 1..200 items', 400, {
       field: 'lines',
@@ -626,6 +638,7 @@ export function validateSaleCreateInput(raw: unknown): ValidatedSaleCreateInput 
     originDeviceCode,
     deviceCreatedAt,
     presentation,
+    sourceQuotationId,
     lines,
     payments,
     operationId,

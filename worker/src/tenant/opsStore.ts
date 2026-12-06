@@ -904,6 +904,15 @@ export interface GlobalSearchDto {
     totalMinor: number;
     status: string;
   }>;
+  quotations: Array<{
+    id: string;
+    number: string;
+    customerName: string;
+    businessDate: string;
+    validUntil: string;
+    grandTotalMinor: number;
+    status: string;
+  }>;
 }
 
 export function runGlobalSearch(
@@ -922,6 +931,7 @@ export function runGlobalSearch(
     sales: [],
     purchases: [],
     expenses: [],
+    quotations: [],
   };
 
   if (permissions.has('catalog.product.view')) {
@@ -1103,6 +1113,42 @@ export function runGlobalSearch(
         businessDate: e.business_date,
         totalMinor: e.total_minor,
         status: e.status,
+      }));
+  }
+
+  if (permissions.has('sale.invoice.view')) {
+    const canSearchCustomerPhone = permissions.has('party.customer.view');
+    const qtWhere = canSearchCustomerPhone
+      ? `(LOWER(number) LIKE ? ESCAPE '\\' OR LOWER(customer_name) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(customer_phone, '')) LIKE ? ESCAPE '\\')`
+      : `(LOWER(number) LIKE ? ESCAPE '\\' OR LOWER(customer_name) LIKE ? ESCAPE '\\')`;
+    const qtParams: SqlStorageValue[] = canSearchCustomerPhone ? [like, like, like, limit] : [like, like, limit];
+    const todayDate = readTenantBusinessDate(ctx.sql);
+    result.quotations = ctx.sql
+      .exec<{
+        id: string;
+        number: string;
+        customer_name: string;
+        business_date: string;
+        valid_until: string;
+        grand_total_minor: number;
+        status: string;
+      }>(
+        `SELECT id, number, customer_name, business_date, valid_until, grand_total_minor, status
+         FROM quotations
+         WHERE deleted_at IS NULL AND ${qtWhere}
+         ORDER BY business_date DESC, id DESC
+         LIMIT ?`,
+        ...qtParams,
+      )
+      .toArray()
+      .map((q) => ({
+        id: q.id,
+        number: q.number,
+        customerName: q.customer_name,
+        businessDate: q.business_date,
+        validUntil: q.valid_until,
+        grandTotalMinor: q.grand_total_minor,
+        status: q.status === 'SENT' && q.valid_until < todayDate ? 'EXPIRED' : q.status,
       }));
   }
 

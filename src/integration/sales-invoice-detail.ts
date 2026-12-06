@@ -113,6 +113,8 @@ export interface ServerSaleDetail {
   originDeviceName: string | null;
   originDeviceCode: string | null;
   deviceCreatedAt: string | null;
+  sourceQuotationId?: string;
+  sourceQuotationNumber?: string;
   /** Absent for roles without inventory.cost.view. */
   cogsMinor?: number;
   profitMinor?: number;
@@ -241,8 +243,14 @@ function presentation(value: unknown): value is SaleDetailPresentation {
 }
 /** Validate the exact endpoint envelope, preserving permission-redacted absences. */
 export function decodeSalesInvoiceDetail(raw: unknown): ServerSaleDetailEnvelope {
-  if (!exact(raw, ['data']) || !exact(raw.data, mainFields, ['cogsMinor', 'profitMinor'])) return invalid();
+  if (!exact(raw, ['data']) || !exact(raw.data, mainFields, ['cogsMinor', 'profitMinor', 'sourceQuotationId', 'sourceQuotationNumber'])) return invalid();
   const sale = raw.data;
+  const hasSqId = 'sourceQuotationId' in sale;
+  const hasSqNum = 'sourceQuotationNumber' in sale;
+  if (hasSqId !== hasSqNum) return invalid();
+  if (hasSqId && (!id(sale.sourceQuotationId) || !str(sale.sourceQuotationNumber) || !sale.sourceQuotationNumber.trim())) {
+    return invalid();
+  }
   if (!id(sale.id) || !str(sale.number) || !id(sale.partyId) ||
       typeof sale.isWalkIn !== 'boolean' || !str(sale.customerName) ||
       !nullableStr(sale.customerPhone) || !nullableStr(sale.customerGuardianName) ||

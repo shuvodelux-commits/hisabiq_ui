@@ -13,6 +13,7 @@ const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 export const RECYCLE_ENTITY_KINDS = [
   'SALE_DRAFT',
   'PURCHASE_DRAFT',
+  'QUOTATION',
   'PRODUCT',
   'PARTY',
   'EXPENSE_CATEGORY',
@@ -112,6 +113,7 @@ export interface RecycleBinPurgeResultDto {
 export interface RecycleBinPurgeExpiredDto {
   expiredCount: number;
   purgedPurchaseDrafts: number;
+  purgedQuotations?: number;
 }
 
 export interface OfflineDeviceDto {
@@ -866,6 +868,7 @@ export async function purgeExpiredRecycleBin(accessToken: string): Promise<Recyc
     return {
       expiredCount: reqNum(d, 'expiredCount'),
       purgedPurchaseDrafts: reqNum(d, 'purgedPurchaseDrafts'),
+      ...(typeof d.purgedQuotations === 'number' ? { purgedQuotations: reqNum(d, 'purgedQuotations') } : {}),
     };
   });
 }

@@ -238,6 +238,8 @@ export interface SaleDetailDto {
   originDeviceName: string | null;
   originDeviceCode: string | null;
   deviceCreatedAt: string | null;
+  sourceQuotationId?: string;
+  sourceQuotationNumber?: string;
   cogsMinor?: number;
   profitMinor?: number;
 }
@@ -361,6 +363,8 @@ interface SaleRow {
   origin_device_name: string | null;
   origin_device_code: string | null;
   device_created_at: string | null;
+  source_quotation_id: string | null;
+  source_quotation_number: string | null;
   presentation_json: string | null;
   warnings_json: string;
   journal_entry_id: string | null;
@@ -1325,6 +1329,12 @@ function loadSaleDetailInternal(
     originDeviceName: sale.origin_device_name,
     originDeviceCode: sale.origin_device_code,
     deviceCreatedAt: sale.device_created_at,
+    ...(sale.source_quotation_id && sale.source_quotation_number
+      ? {
+          sourceQuotationId: sale.source_quotation_id,
+          sourceQuotationNumber: sale.source_quotation_number,
+        }
+      : {}),
   };
 
   if (canViewCost) {
@@ -1418,6 +1428,35 @@ export async function postSaleTx(
       if (!draftRow) {
         throw new DomainError('NOT_FOUND', 'Referenced sale draft not found', 404, { field: 'draftId' });
       }
+    }
+
+    // 2b. If sourceQuotationId is supplied, verify ACCEPTED non-deleted quotation upfront (transitioned atomically in step 11b)
+    let sourceQuotation: { id: string; number: string; status: string } | null = null;
+    if (input.sourceQuotationId) {
+      const qRow = ctx.sql
+        .exec<{ id: string; number: string; status: string }>(
+          'SELECT id, number, status FROM quotations WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+          input.sourceQuotationId,
+        )
+        .toArray()[0];
+      if (!qRow) {
+        throw new DomainError('NOT_FOUND', 'Referenced quotation not found', 404, { field: 'sourceQuotationId' });
+      }
+      if (qRow.status === 'CONVERTED') {
+        throw new DomainError(
+          'QUOTATION_ALREADY_CONVERTED',
+          `Quotation ${qRow.number} has already been converted to a sale`,
+          409,
+        );
+      }
+      if (qRow.status !== 'ACCEPTED') {
+        throw new DomainError(
+          'QUOTATION_NOT_ACCEPTED',
+          `Only ACCEPTED quotations can be converted to a sale (current status: ${qRow.status})`,
+          409,
+        );
+      }
+      sourceQuotation = qRow;
     }
 
     // 3. Resolve payment accounts & enforce MOD-005 cash drawer eligibility
@@ -1694,6 +1733,7 @@ export async function postSaleTx(
          due_date, notes, subtotal_minor, discount_minor, rounding_minor, grand_total_minor,
          paid_minor, due_minor, change_minor, advance_minor, cogs_minor,
          status, origin_mode, origin_device_name, origin_device_code, device_created_at,
+         source_quotation_id, source_quotation_number,
          presentation_json, warnings_json, journal_entry_id, void_journal_entry_id,
          void_reason, voided_at, version, created_by_id, created_by_name, created_at, updated_at
        ) VALUES (
@@ -1702,6 +1742,7 @@ export async function postSaleTx(
          ?, ?, ?, ?, ?, ?,
          ?, ?, ?, ?, 0,
          'POSTED', ?, ?, ?, ?,
+         ?, ?,
          ?, '[]', NULL, NULL,
          NULL, NULL, 1, ?, ?, ?, ?
        )`,
@@ -1728,6 +1769,8 @@ export async function postSaleTx(
       input.originDeviceName,
       input.originDeviceCode,
       input.deviceCreatedAt,
+      sourceQuotation ? sourceQuotation.id : null,
+      sourceQuotation ? sourceQuotation.number : null,
       input.presentation ? JSON.stringify(input.presentation) : null,
       actorId,
       actorName,
@@ -2035,6 +2078,50 @@ export async function postSaleTx(
       ctx.sql.exec('DELETE FROM sale_drafts WHERE id = ?', input.draftId);
     }
 
+    // 11b. Atomically transition linked ACCEPTED quotation to terminal CONVERTED inside the same transaction
+    if (sourceQuotation) {
+      const updatedRows = ctx.sql
+        .exec<{ id: string }>(
+          `UPDATE quotations
+           SET status = 'CONVERTED',
+               converted_sale_id = ?,
+               converted_sale_number = ?,
+               converted_at = ?,
+               version = version + 1,
+               updated_by_id = ?,
+               updated_at = ?
+           WHERE id = ? AND status = 'ACCEPTED' AND deleted_at IS NULL
+           RETURNING id`,
+          saleId,
+          invoiceNo,
+          nowIso,
+          actorId,
+          nowIso,
+          sourceQuotation.id,
+        )
+        .toArray();
+      if (updatedRows.length !== 1) {
+        throw new DomainError(
+          'QUOTATION_ALREADY_CONVERTED',
+          `Quotation ${sourceQuotation.number} could not be converted (concurrent state change)`,
+          409,
+        );
+      }
+      ctx.writeAudit(
+        'quotation.converted',
+        sourceQuotation.id,
+        actorId,
+        {
+          quotationId: sourceQuotation.id,
+          quotationNumber: sourceQuotation.number,
+          saleId,
+          saleNumber: invoiceNo,
+          grandTotalMinor,
+        },
+        nowIso,
+      );
+    }
+
     const detail = loadSaleDetailInternal(ctx.sql, saleId, todayDate, true);
     saveIdempotency(ctx.sql, scopedKey, reqHash, 201, detail, nowIso);
     ctx.writeAudit(
@@ -2050,6 +2137,9 @@ export async function postSaleTx(
         dueMinor,
         cogsMinor: totalCogsMinor,
         draftId: input.draftId,
+        ...(sourceQuotation
+          ? { sourceQuotationId: sourceQuotation.id, sourceQuotationNumber: sourceQuotation.number }
+          : {}),
       },
       nowIso,
     );

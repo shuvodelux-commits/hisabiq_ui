@@ -11,7 +11,7 @@ import { ensureDefaultExpenseCategories } from './expenseStore.ts';
  * Versioned SHA-256 Backup/Inspect/Restore/Reset, and Daily Usage Telemetry Store.
  */
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 export interface PeriodActor {
   userId: string;
@@ -154,6 +154,8 @@ export const BACKUP_TABLES_PARENT_FIRST = [
   'stock_lots',
   'product_serials',
   'inventory_adjustments',
+  'quotations',
+  'quotation_lines',
   'sales',
   'sale_lines',
   'sale_line_allocations',
@@ -212,6 +214,8 @@ const RESET_WIPE_TABLES_CHILD_FIRST = [
   'sale_line_allocations',
   'sale_lines',
   'sales',
+  'quotation_lines',
+  'quotations',
   'stock_movements',
   'inventory_adjustments',
   'product_serials',
@@ -242,6 +246,7 @@ const RESET_WIPE_TABLES_CHILD_FIRST = [
 const RESET_SEQUENCE_KEYS = [
   'sale_seq',
   'inv_seq',
+  'qt_seq',
   'sr_seq',
   'po_seq',
   'pr_seq',

@@ -193,6 +193,20 @@ import {
   type SaleStoreContext,
 } from './saleStore.ts';
 import {
+  createQuotationTx,
+  deleteQuotationDraftTx,
+  duplicateQuotationTx,
+  listQuotations,
+  readQuotationConversionPreview,
+  readQuotationDetail,
+  transitionQuotationStatusTx,
+  updateQuotationTx,
+  type QuotationConversionPreviewDto,
+  type QuotationDetailDto,
+  type QuotationListResultDto,
+  type QuotationStoreContext,
+} from './quotationStore.ts';
+import {
   addPurchaseLandedCostTx,
   createPurchaseDraftTx,
   listPurchaseDrafts,
@@ -4680,7 +4694,7 @@ export class TenantDO extends DurableObject<WorkerEnv> {
     tenantId: string,
     actorId: string,
     opts?: { nowMs?: number },
-  ): Promise<RpcResult<{ expiredCount: number; purgedPurchaseDrafts: number }>> {
+  ): Promise<RpcResult<{ expiredCount: number; purgedPurchaseDrafts: number; purgedQuotations: number }>> {
     return this.runRpc(() => {
       this.assertTenantOwner(tenantId);
       this.assertActorPermission(actorId, 'recovery.purge');
@@ -4983,6 +4997,120 @@ export class TenantDO extends DurableObject<WorkerEnv> {
         conflictId,
         input,
       );
+    });
+  }
+
+  // ==========================================================================
+  // Phase 7A-1 (MOD-010): Non-Posting Quotations & Conversion Preview RPCs
+  // ==========================================================================
+
+  private quotationCtx(): QuotationStoreContext {
+    return {
+      sql: this.ctx.storage.sql,
+      transactionSync: <T>(fn: () => T) => this.ctx.storage.transactionSync(fn),
+      writeAudit: (eventType, sourceId, actorId, payload, nowIso) =>
+        this.writeAudit(eventType, sourceId, actorId, payload, nowIso),
+    };
+  }
+
+  async listQuotations(
+    tenantId: string,
+    actorId: string,
+    query: Record<string, string | undefined>,
+  ): Promise<RpcResult<QuotationListResultDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listQuotations(this.quotationCtx(), perms, query);
+    });
+  }
+
+  async createQuotation(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<QuotationDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return createQuotationTx(this.quotationCtx(), perms, actorId, operationId, body);
+    });
+  }
+
+  async readQuotationDetail(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+  ): Promise<RpcResult<QuotationDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readQuotationDetail(this.quotationCtx(), perms, quotationId);
+    });
+  }
+
+  async updateQuotation(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<QuotationDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return updateQuotationTx(this.quotationCtx(), perms, actorId, quotationId, body);
+    });
+  }
+
+  async transitionQuotationStatus(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<QuotationDetailDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return transitionQuotationStatusTx(this.quotationCtx(), perms, actorId, quotationId, body);
+    });
+  }
+
+  async duplicateQuotation(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+    operationId: string | null,
+    body: Record<string, unknown>,
+  ): Promise<RpcResult<QuotationDetailDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return duplicateQuotationTx(this.quotationCtx(), perms, actorId, quotationId, operationId, body);
+    });
+  }
+
+  async deleteQuotationDraft(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+  ): Promise<RpcResult<{ deleted: true; id: string; recycleEntryId: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return deleteQuotationDraftTx(this.quotationCtx(), perms, actorId, quotationId);
+    });
+  }
+
+  async readQuotationConversionPreview(
+    tenantId: string,
+    actorId: string,
+    quotationId: string,
+  ): Promise<RpcResult<QuotationConversionPreviewDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readQuotationConversionPreview(this.quotationCtx(), perms, quotationId);
     });
   }
 

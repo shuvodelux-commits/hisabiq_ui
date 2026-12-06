@@ -227,6 +227,8 @@ export declare function decodeSalesInvoiceDetail(raw: unknown): {
     number: string;
     status: 'POSTED' | 'VOIDED';
     version: number;
+    sourceQuotationId?: string;
+    sourceQuotationNumber?: string;
     lines: Array<Record<string, unknown>>;
     payments: Array<Record<string, unknown>>;
     receipts: Array<Record<string, unknown>>;
@@ -314,5 +316,17 @@ export declare function decodeAuditLedger(raw: unknown): {
   page: { nextCursor: string | null; hasMore: boolean };
   summary: { totalMatching: number };
 };
-export declare function decodeGlobalSearchEnvelope(raw: unknown): { data: Record<string, unknown> };
+export declare function decodeGlobalSearchEnvelope(raw: unknown): {
+  data: Record<string, unknown> & {
+    quotations?: Array<{
+      id: string;
+      number: string;
+      customerName: string;
+      businessDate: string;
+      validUntil: string;
+      grandTotalMinor: number;
+      status: string;
+    }>;
+  };
+};
 
