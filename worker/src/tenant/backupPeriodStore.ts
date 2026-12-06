@@ -11,7 +11,7 @@ import { ensureDefaultExpenseCategories } from './expenseStore.ts';
  * Versioned SHA-256 Backup/Inspect/Restore/Reset, and Daily Usage Telemetry Store.
  */
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 export interface PeriodActor {
   userId: string;
@@ -171,6 +171,9 @@ export const BACKUP_TABLES_PARENT_FIRST = [
   'purchase_drafts',
   'purchase_returns',
   'purchase_return_lines',
+  'inventory_units',
+  'warranty_claims',
+  'warranty_claim_events',
   'expenses',
   'expense_payments',
   'stock_movements',
@@ -191,6 +194,9 @@ const BACKUP_TABLE_SET = new Set<string>(BACKUP_TABLES_PARENT_FIRST);
  * backup_history, and backup_secret_hash.
  */
 const RESET_WIPE_TABLES_CHILD_FIRST = [
+  'warranty_claim_events',
+  'warranty_claims',
+  'inventory_units',
   'sync_conflicts',
   'sync_applied_ops',
   'offline_device_users',
@@ -247,6 +253,7 @@ const RESET_SEQUENCE_KEYS = [
   'sale_seq',
   'inv_seq',
   'qt_seq',
+  'wrn_seq',
   'sr_seq',
   'po_seq',
   'pr_seq',
@@ -845,6 +852,12 @@ export function restoreTenantSnapshotTx(
          SELECT 'offline.sync.push'
        ) p ON r.code = 'cashier'`,
     );
+    sql.exec(
+      `INSERT OR IGNORE INTO accounts_gl (code, name, kind, normal_side, is_system)
+       VALUES ('WARRANTY_EXPENSE', 'Warranty Replacement & Service Expense', 'EXPENSE', 'DEBIT', 1)`,
+    );
+    sql.exec(`INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('qt_seq', '0')`);
+    sql.exec(`INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('wrn_seq', '0')`);
   }
 
   const nowIso = new Date().toISOString();

@@ -879,8 +879,10 @@ export function updateSimpleProductTx(
         brand_id: string | null;
         category_id: string | null;
         purchase_price_minor: number;
+        tracks_serial: number;
+        stock_qty_milli: number;
       }>(
-        `SELECT id, version, base_unit_id, conversion_unit_id, brand_id, category_id, purchase_price_minor
+        `SELECT id, version, base_unit_id, conversion_unit_id, brand_id, category_id, purchase_price_minor, tracks_serial, stock_qty_milli
          FROM products WHERE id = ? AND deleted_at IS NULL`,
         productId,
       )
@@ -894,6 +896,23 @@ export function updateSimpleProductTx(
     }
     if (!canViewCost && input.purchasePriceMinor !== existing.purchase_price_minor) {
       throw new DomainError('FORBIDDEN', 'Missing permission inventory.cost.view to modify purchase cost', 403);
+    }
+    const nextTracksSerial = input.tracksSerial ? 1 : 0;
+    if (nextTracksSerial !== existing.tracks_serial) {
+      const unitCount = ctx.sql
+        .exec<{ c: number }>(
+          "SELECT COUNT(*) AS c FROM inventory_units WHERE product_id = ? AND status != 'VOID'",
+          productId,
+        )
+        .one().c;
+      if (existing.stock_qty_milli !== 0 || unitCount > 0) {
+        throw new DomainError(
+          'SERIAL_TRACKING_LOCKED',
+          'Cannot change serial tracking while product has non-zero stock or recorded serial units',
+          409,
+          { field: 'tracksSerial' },
+        );
+      }
     }
 
     // Allow keeping an already-archived master when unchanged; reject newly selecting archived/inactive masters
@@ -1493,8 +1512,10 @@ export function updateRichProductTx(
         brand_id: string | null;
         category_id: string | null;
         purchase_price_minor: number;
+        tracks_serial: number;
+        stock_qty_milli: number;
       }>(
-        `SELECT version, base_unit_id, conversion_unit_id, brand_id, category_id, purchase_price_minor
+        `SELECT version, base_unit_id, conversion_unit_id, brand_id, category_id, purchase_price_minor, tracks_serial, stock_qty_milli
          FROM products WHERE id = ? AND deleted_at IS NULL`,
         productId,
       )
@@ -1505,6 +1526,23 @@ export function updateRichProductTx(
     const existing = existingRows[0];
     if (existing.version !== expectedVersion) {
       throw new DomainError('VERSION_CONFLICT', 'Product was modified concurrently; reload before saving', 409);
+    }
+    const nextTracksSerial = input.tracksSerial ? 1 : 0;
+    if (nextTracksSerial !== existing.tracks_serial) {
+      const unitCount = ctx.sql
+        .exec<{ c: number }>(
+          "SELECT COUNT(*) AS c FROM inventory_units WHERE product_id = ? AND status != 'VOID'",
+          productId,
+        )
+        .one().c;
+      if (existing.stock_qty_milli !== 0 || unitCount > 0) {
+        throw new DomainError(
+          'SERIAL_TRACKING_LOCKED',
+          'Cannot change serial tracking while product has non-zero stock or recorded serial units',
+          409,
+          { field: 'tracksSerial' },
+        );
+      }
     }
     const existingProfileRows = ctx.sql
       .exec<{ unit_id: string; purchase_price_minor: number }>(

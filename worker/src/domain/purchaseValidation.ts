@@ -2,6 +2,7 @@ import { DomainError } from '../http/envelope.ts';
 import { isValidCalendarDate, MAX_QTY_MILLI } from './catalogValidation.ts';
 import { MAX_MONEY_MINOR, parseMoneyAccountCode, type ParsedAccountCode } from './moneyValidation.ts';
 import { isUlid } from './ulid.ts';
+import { validateSerialBatchList } from './warrantyValidation.ts';
 
 export type PurchaseStatus = 'POSTED' | 'VOIDED';
 export type PurchaseSettlementFilter = 'ALL' | 'UNPAID' | 'PAID';
@@ -329,6 +330,7 @@ export interface ValidatedPurchaseLineInput {
   purchaseUnitId: string | null;
   unitPriceMinor: number;
   expiryDate: string | null;
+  serials: string[];
 }
 
 export interface ValidatedInlineLandedCostInput {
@@ -391,7 +393,7 @@ export function validatePurchaseCreateInput(raw: unknown): ValidatedPurchaseCrea
 
   const lines: ValidatedPurchaseLineInput[] = obj.lines.map((rawLine, idx) => {
     const l = assertRecord(rawLine, `lines[${idx}] must be an object`);
-    assertAllowedKeys(l, ['productId', 'qty', 'purchaseUnitId', 'unitPriceMinor', 'expiryDate']);
+    assertAllowedKeys(l, ['productId', 'qty', 'purchaseUnitId', 'unitPriceMinor', 'expiryDate', 'serials']);
     const productId = assertUlidField(l.productId, `lines[${idx}].productId`);
     const qtyMilli = assertSafeInt(l.qty, `lines[${idx}].qty`, 1, MAX_QTY_MILLI);
     const purchaseUnitId =
@@ -400,7 +402,15 @@ export function validatePurchaseCreateInput(raw: unknown): ValidatedPurchaseCrea
         : assertUlidField(l.purchaseUnitId, `lines[${idx}].purchaseUnitId`);
     const unitPriceMinor = assertSafeInt(l.unitPriceMinor, `lines[${idx}].unitPriceMinor`, 0, MAX_MONEY_MINOR);
     const expiryDate = assertOptionalDateField(l.expiryDate, `lines[${idx}].expiryDate`);
-    return { productId, qtyMilli, purchaseUnitId, unitPriceMinor, expiryDate };
+    let serials: string[] = [];
+    if (l.serials !== undefined && l.serials !== null) {
+      if (Array.isArray(l.serials) && l.serials.length === 0) {
+        serials = [];
+      } else {
+        serials = validateSerialBatchList(l.serials, `lines[${idx}].serials`, 500);
+      }
+    }
+    return { productId, qtyMilli, purchaseUnitId, unitPriceMinor, expiryDate, serials };
   });
 
   const landedCosts: ValidatedInlineLandedCostInput[] = [];
@@ -688,6 +698,7 @@ export function validatePurchaseReturnListQuery(
 export interface ValidatedPurchaseReturnLineInput {
   purchaseLineId: string;
   qtyMilli: number;
+  serialUnitIds: string[];
 }
 
 export interface ValidatedPurchaseReturnCreateInput {
@@ -732,9 +743,10 @@ export function validatePurchaseReturnCreateInput(raw: unknown): ValidatedPurcha
     throw new DomainError('VALIDATION_ERROR', 'lines must be an array of 1..200 items', 400, { field: 'lines' });
   }
   const seenLines = new Set<string>();
+  const seenSerialIds = new Set<string>();
   const lines = obj.lines.map((rawLine, idx) => {
     const l = assertRecord(rawLine, `lines[${idx}] must be an object`);
-    assertAllowedKeys(l, ['purchaseLineId', 'qty']);
+    assertAllowedKeys(l, ['purchaseLineId', 'qty', 'serialUnitIds']);
     const purchaseLineId = assertUlidField(l.purchaseLineId, `lines[${idx}].purchaseLineId`);
     if (seenLines.has(purchaseLineId)) {
       throw new DomainError('VALIDATION_ERROR', `Duplicate purchaseLineId ${purchaseLineId} in lines`, 400, {
@@ -743,7 +755,28 @@ export function validatePurchaseReturnCreateInput(raw: unknown): ValidatedPurcha
     }
     seenLines.add(purchaseLineId);
     const qtyMilli = assertSafeInt(l.qty, `lines[${idx}].qty`, 1, MAX_QTY_MILLI);
-    return { purchaseLineId, qtyMilli };
+    let serialUnitIds: string[] = [];
+    if (l.serialUnitIds !== undefined && l.serialUnitIds !== null) {
+      if (!Array.isArray(l.serialUnitIds) || l.serialUnitIds.length > 500) {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          `lines[${idx}].serialUnitIds must be an array of at most 500 ULIDs`,
+          400,
+          { field: `lines[${idx}].serialUnitIds` },
+        );
+      }
+      serialUnitIds = l.serialUnitIds.map((rawId, j) => {
+        const uid = assertUlidField(rawId, `lines[${idx}].serialUnitIds[${j}]`);
+        if (seenSerialIds.has(uid)) {
+          throw new DomainError('VALIDATION_ERROR', `Duplicate serialUnitId "${uid}" in purchase return`, 400, {
+            field: `lines[${idx}].serialUnitIds[${j}]`,
+          });
+        }
+        seenSerialIds.add(uid);
+        return uid;
+      });
+    }
+    return { purchaseLineId, qtyMilli, serialUnitIds };
   });
 
   return {

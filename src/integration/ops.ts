@@ -179,6 +179,15 @@ export interface ServerGlobalSearch {
     grandTotalMinor: number;
     status: string;
   }>;
+  warrantyClaims?: Array<{
+    id: string;
+    number: string;
+    customerName: string;
+    productName: string;
+    serialNo: string | null;
+    claimDate: string;
+    status: string;
+  }>;
 }
 
 export interface DaybookQuery {
@@ -202,7 +211,7 @@ export interface AuditLedgerQuery {
 
 export interface ConnectedSearchOption {
   id: string;
-  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense' | 'Quotation';
+  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense' | 'Quotation' | 'Warranty';
   kindBn: string;
   label: string;
   helper: string;
@@ -574,6 +583,25 @@ export function decodeGlobalSearchEnvelope(raw: unknown): { data: ServerGlobalSe
             };
           })()
         : {}),
+      ...('warrantyClaims' in d
+        ? (() => {
+            if (!Array.isArray(d.warrantyClaims)) bad('search.warrantyClaims must be an array');
+            return {
+              warrantyClaims: d.warrantyClaims.map((item, idx) => {
+                const w = asObj(item, `search.warrantyClaims[${idx}]`);
+                return {
+                  id: asNonEmptyStr(w.id, `warrantyClaims[${idx}].id`),
+                  number: asNonEmptyStr(w.number, `warrantyClaims[${idx}].number`),
+                  customerName: asNonEmptyStr(w.customerName, `warrantyClaims[${idx}].customerName`),
+                  productName: asNonEmptyStr(w.productName, `warrantyClaims[${idx}].productName`),
+                  serialNo: asNullableStr(w.serialNo, `warrantyClaims[${idx}].serialNo`),
+                  claimDate: asDateStr(w.claimDate, `warrantyClaims[${idx}].claimDate`),
+                  status: asNonEmptyStr(w.status, `warrantyClaims[${idx}].status`),
+                };
+              }),
+            };
+          })()
+        : {}),
     },
   };
 }
@@ -729,6 +757,17 @@ export function mapGlobalSearchToOptions(data: ServerGlobalSearch): ConnectedSea
       label: `${q.number} · ${q.customerName}`,
       helper: `${q.businessDate} · ${formatTaka(q.grandTotalMinor)} · ${q.status}`,
       path: `/app/quotations?quote=${encodeURIComponent(q.id)}`,
+    });
+  }
+
+  for (const w of data.warrantyClaims ?? []) {
+    items.push({
+      id: w.id,
+      kind: 'Warranty',
+      kindBn: 'ওয়ারেন্টি',
+      label: `${w.number} · ${w.productName}`,
+      helper: [w.customerName, w.serialNo, w.claimDate, w.status].filter(Boolean).join(' · '),
+      path: `/app/warranty?claim=${encodeURIComponent(w.id)}`,
     });
   }
 

@@ -327,6 +327,15 @@ export declare function decodeGlobalSearchEnvelope(raw: unknown): {
       grandTotalMinor: number;
       status: string;
     }>;
+    warrantyClaims?: Array<{
+      id: string;
+      number: string;
+      customerName: string;
+      productName: string;
+      serialNo: string | null;
+      status: string;
+      claimDate: string;
+    }>;
   };
 };
 export declare function decodeQuotationList(raw: unknown): {

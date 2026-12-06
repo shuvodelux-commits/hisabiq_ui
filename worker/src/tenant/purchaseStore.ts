@@ -19,6 +19,7 @@ import {
   type PurchaseStatus,
 } from '../domain/purchaseValidation.ts';
 import { generateUlid, isUlid } from '../domain/ulid.ts';
+import { addCalendarMonths, normalizeSerialNo } from '../domain/warrantyValidation.ts';
 import { assertPeriodOpenTx, touchTenantWriteTx } from './backupPeriodStore.ts';
 import {
   MAX_ACTIVE_PURCHASE_DRAFTS,
@@ -1277,9 +1278,12 @@ export async function postPurchaseTx(
       lineTotalMinor: number;
       expiryDate: string | null;
       tracksExpiry: boolean;
+      serials: string[];
+      supplierWarrantyMonths: number | null;
     }
 
     const preparedLines: PreparedLine[] = [];
+    const seenSerialsByProduct = new Map<string, Set<string>>();
     let itemsTotalMinor = 0;
 
     for (let i = 0; i < input.lines.length; i += 1) {
@@ -1292,10 +1296,13 @@ export async function postPurchaseTx(
           deleted_at: string | null;
           base_unit_id: string | null;
           tracks_expiry: number;
+          tracks_serial: number;
+          supplier_warranty_months: number | null;
           conversion_unit_id: string | null;
           conversion_factor_milli: number | null;
         }>(
           `SELECT id, name, status, deleted_at, base_unit_id, tracks_expiry,
+                  tracks_serial, supplier_warranty_months,
                   conversion_unit_id, conversion_factor_milli
            FROM products WHERE id = ? LIMIT 1`,
           rawLine.productId,
@@ -1354,6 +1361,48 @@ export async function postPurchaseTx(
         purchaseUnitQtyMilli = rawLine.qtyMilli;
       }
 
+      if (rawLine.serials.length > 0) {
+        if (prod.tracks_serial !== 1) {
+          throw new DomainError(
+            'PRODUCT_NOT_SERIALIZED',
+            `Product "${prod.name}" does not track serial numbers`,
+            400,
+            { field: `lines[${i}].serials` },
+          );
+        }
+        if (baseQtyMilli % 1000 !== 0) {
+          throw new DomainError(
+            'NON_INTEGER_SERIAL_QTY',
+            `Purchase quantity (${baseQtyMilli / 1000}) for "${prod.name}" must be a whole integer to attach serials`,
+            400,
+            { field: `lines[${i}].qty` },
+          );
+        }
+        const maxCount = Math.floor(baseQtyMilli / 1000);
+        if (rawLine.serials.length > maxCount) {
+          throw new DomainError(
+            'SERIAL_COUNT_EXCEEDS_LINE_QTY',
+            `Provided ${rawLine.serials.length} serial(s) exceeds line quantity (${maxCount}) for "${prod.name}"`,
+            409,
+            { field: `lines[${i}].serials` },
+          );
+        }
+        const seenSet = seenSerialsByProduct.get(prod.id) ?? new Set<string>();
+        for (const s of rawLine.serials) {
+          const norm = normalizeSerialNo(s);
+          if (seenSet.has(norm)) {
+            throw new DomainError(
+              'DUPLICATE_SERIAL',
+              `Duplicate serial "${s}" across purchase lines for "${prod.name}"`,
+              400,
+              { field: `lines[${i}].serials` },
+            );
+          }
+          seenSet.add(norm);
+        }
+        seenSerialsByProduct.set(prod.id, seenSet);
+      }
+
       const lineTotalMinor = assertSafeMoneyTotal(
         roundHalfUpDiv(BigInt(rawLine.qtyMilli) * BigInt(rawLine.unitPriceMinor), 1000n),
         `lines[${i}].lineTotalMinor`,
@@ -1385,6 +1434,8 @@ export async function postPurchaseTx(
         lineTotalMinor,
         expiryDate: rawLine.expiryDate,
         tracksExpiry: prod.tracks_expiry === 1,
+        serials: rawLine.serials,
+        supplierWarrantyMonths: prod.supplier_warranty_months,
       });
     }
 
@@ -1664,6 +1715,66 @@ export async function postPurchaseTx(
         nowIso,
         line.productId,
       );
+
+      if (line.serials.length > 0) {
+        const maxAvailableAfterDeficit = Math.floor(lotRemainingMilli / 1000);
+        if (line.serials.length > maxAvailableAfterDeficit) {
+          throw new DomainError(
+            'SERIAL_COUNT_EXCEEDS_LINE_QTY',
+            `Provided ${line.serials.length} inline serial(s) exceeds available lot units (${maxAvailableAfterDeficit}) for "${line.productName}" after settling negative stock`,
+            409,
+            { field: `lines[${i}].serials` },
+          );
+        }
+        const norms = line.serials.map((s) => normalizeSerialNo(s));
+        const placeholders = norms.map(() => '?').join(', ');
+        const dupRow = ctx.sql
+          .exec<{ serial_no: string }>(
+            `SELECT serial_no FROM inventory_units
+             WHERE product_id = ? AND status != 'VOID' AND serial_no_norm IN (${placeholders})
+             LIMIT 1`,
+            line.productId,
+            ...norms,
+          )
+          .toArray()[0];
+        if (dupRow) {
+          throw new DomainError(
+            'DUPLICATE_SERIAL',
+            `Serial number "${dupRow.serial_no}" is already registered for "${line.productName}"`,
+            409,
+            { serialNo: dupRow.serial_no, productId: line.productId },
+          );
+        }
+        const supplierWarrantyEnd = line.supplierWarrantyMonths
+          ? addCalendarMonths(businessDate, line.supplierWarrantyMonths)
+          : null;
+        for (let sIdx = 0; sIdx < line.serials.length; sIdx += 1) {
+          ctx.sql.exec(
+            `INSERT INTO inventory_units (
+               id, product_id, serial_no, serial_no_norm, status, lot_id,
+               purchase_id, purchase_line_id, supplier_party_id, supplier_name,
+               received_date, supplier_warranty_end,
+               sale_id, sale_line_id, invoice_number, customer_party_id, customer_name, sold_date, customer_warranty_end,
+               vendor_party_id, vendor_stock_receipt_id, vendor_lot_id,
+               loaned_claim_id, replaced_claim_id, created_by_id, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)`,
+            generateUlid(),
+            line.productId,
+            line.serials[sIdx],
+            norms[sIdx],
+            line.lotId,
+            purchaseId,
+            line.lineId,
+            supplier.id,
+            supplier.name,
+            businessDate,
+            supplierWarrantyEnd,
+            actorId,
+            nowIso,
+            nowIso,
+          );
+        }
+      }
     }
 
     // Persist inline landed costs & per-line allocations
@@ -2193,6 +2304,20 @@ export function voidPurchaseTx(
       }
     }
 
+    const nonAvailSerial = ctx.sql
+      .exec<{ serial_no: string; status: string }>(
+        "SELECT serial_no, status FROM inventory_units WHERE purchase_id = ? AND status != 'VOID' AND status != 'AVAILABLE' LIMIT 1",
+        purchaseId,
+      )
+      .toArray()[0];
+    if (nonAvailSerial) {
+      throw new DomainError(
+        'PURCHASE_SERIALS_IN_USE',
+        `Cannot void purchase because serial "${nonAvailSerial.serial_no}" has status ${nonAvailSerial.status}`,
+        409,
+      );
+    }
+
     // Enforce MOD-005 cash drawer eligibility on original businessDate for every CASH account touched
     for (const acct of touchedAccounts) {
       assertCashDrawerEligibilityTx(ctx.sql, acct, purchase.business_date);
@@ -2231,6 +2356,12 @@ export function voidPurchaseTx(
         purchase.business_date,
       );
     }
+
+    ctx.sql.exec(
+      "UPDATE inventory_units SET status = 'VOID', updated_at = ? WHERE purchase_id = ? AND status = 'AVAILABLE'",
+      nowIso,
+      purchaseId,
+    );
 
     // Reverse original journal on original businessDate
     let voidJeId: string | null = null;
@@ -2507,6 +2638,7 @@ export async function postPurchaseReturnTx(
       costMinor: number;
       lotUnitCostSubminor: number;
       lotRemainingAfter: number;
+      serialIdsToReturn: string[];
     }
 
     const preparedLines: PreparedReturnLine[] = [];
@@ -2584,6 +2716,63 @@ export async function postPurchaseReturnTx(
         );
       }
 
+      const lotRemainingAfter = lot.qty_remaining_milli - reqLine.qtyMilli;
+      const availableUnits = ctx.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM inventory_units WHERE purchase_line_id = ? AND lot_id = ? AND status = 'AVAILABLE' ORDER BY id ASC",
+          pl.id,
+          pl.lot_id,
+        )
+        .toArray();
+      const availableSet = new Set(availableUnits.map((u) => u.id));
+      let serialIdsToReturn: string[] = [];
+
+      if (reqLine.serialUnitIds.length > 0) {
+        if (reqLine.qtyMilli % 1000 !== 0) {
+          throw new DomainError(
+            'NON_INTEGER_SERIAL_QTY',
+            `Return quantity (${reqLine.qtyMilli / 1000}) for "${pl.product_name}" must be a whole integer when specifying serials`,
+            400,
+            { field: `lines[${i}].qty` },
+          );
+        }
+        const expectedCount = Math.floor(reqLine.qtyMilli / 1000);
+        if (reqLine.serialUnitIds.length !== expectedCount) {
+          throw new DomainError(
+            'SERIAL_COUNT_MISMATCH',
+            `Expected ${expectedCount} serialUnitIds for "${pl.product_name}", got ${reqLine.serialUnitIds.length}`,
+            400,
+            { field: `lines[${i}].serialUnitIds` },
+          );
+        }
+        for (const uid of reqLine.serialUnitIds) {
+          if (!availableSet.has(uid)) {
+            throw new DomainError(
+              'SERIAL_UNIT_UNAVAILABLE',
+              `Serial unit ${uid} is not AVAILABLE on purchase line ${pl.id}`,
+              409,
+              { field: `lines[${i}].serialUnitIds` },
+            );
+          }
+        }
+        serialIdsToReturn = reqLine.serialUnitIds;
+      } else if (availableUnits.length * 1000 > lotRemainingAfter) {
+        if (
+          reqLine.qtyMilli % 1000 === 0 &&
+          availableUnits.length === Math.floor(reqLine.qtyMilli / 1000) &&
+          lotRemainingAfter === 0
+        ) {
+          serialIdsToReturn = availableUnits.map((u) => u.id);
+        } else {
+          throw new DomainError(
+            'SERIAL_UNITS_REQUIRED_FOR_RETURN',
+            `Select exact serialUnitIds to return recorded serial units of "${pl.product_name}"`,
+            400,
+            { field: `lines[${i}].serialUnitIds` },
+          );
+        }
+      }
+
       const billedNetMinor = Math.max(0, pl.line_total_minor - pl.discount_share_minor);
       const remainingBilledValue = Math.max(0, billedNetMinor - prior.val);
       const valueMinor =
@@ -2615,7 +2804,8 @@ export async function postPurchaseReturnTx(
         valueMinor,
         costMinor,
         lotUnitCostSubminor: lot.actual_unit_cost_subminor,
-        lotRemainingAfter: lot.qty_remaining_milli - reqLine.qtyMilli,
+        lotRemainingAfter,
+        serialIdsToReturn,
       });
     }
 
@@ -2775,6 +2965,14 @@ export async function postPurchaseReturnTx(
         returnNumber,
         businessDate,
       );
+
+      for (const uid of line.serialIdsToReturn) {
+        ctx.sql.exec(
+          "UPDATE inventory_units SET status = 'RETURNED', updated_at = ? WHERE id = ? AND status = 'AVAILABLE'",
+          nowIso,
+          uid,
+        );
+      }
     }
 
     if (dueSettledMinor > 0) {

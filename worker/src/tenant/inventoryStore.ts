@@ -710,15 +710,16 @@ export async function createInventoryAdjustmentTx(
 
     const defaultLoc = ensureDefaultLocation(ctx.sql, nowIso);
 
-    // 2. Load product & check negative-stock policy + safe integer bounds
+    // 2. Load product & check serial-tracking + negative-stock policy + safe integer bounds
     const prodRows = ctx.sql
       .exec<{
         id: string;
         name: string;
+        tracks_serial: number;
         stock_qty_milli: number;
         unit_cost_subminor: number;
       }>(
-        'SELECT id, name, stock_qty_milli, unit_cost_subminor FROM products WHERE id = ? AND deleted_at IS NULL',
+        'SELECT id, name, tracks_serial, stock_qty_milli, unit_cost_subminor FROM products WHERE id = ? AND deleted_at IS NULL',
         cmd.productId,
       )
       .toArray();
@@ -726,6 +727,14 @@ export async function createInventoryAdjustmentTx(
       throw new DomainError('NOT_FOUND', 'Product not found', 404);
     }
     const product = prodRows[0];
+    if (product.tracks_serial === 1) {
+      throw new DomainError(
+        'SERIALIZED_ADJUSTMENT_UNSUPPORTED',
+        `Manual stock adjustments are not supported for serial-tracked product "${product.name}"`,
+        409,
+        { field: 'productId' },
+      );
+    }
     const priorStock = product.stock_qty_milli;
     const nextBig = BigInt(priorStock) + BigInt(cmd.qtyDelta);
     if (nextBig > BigInt(Number.MAX_SAFE_INTEGER) || nextBig < BigInt(Number.MIN_SAFE_INTEGER)) {

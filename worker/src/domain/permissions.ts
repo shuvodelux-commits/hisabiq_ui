@@ -206,4 +206,5 @@ export const DEFAULT_GL_ACCOUNTS: readonly DefaultGlAccount[] = [
   { code: 'INVENTORY_ADJUSTMENT', name: 'Inventory Adjustment Gain/Loss', kind: 'EXPENSE', normalSide: 'DEBIT' },
   { code: 'CASH_OVER_SHORT', name: 'Cash Over & Short', kind: 'EXPENSE', normalSide: 'DEBIT' },
   { code: 'EXPENSE:GENERAL', name: 'General Operating Expense', kind: 'EXPENSE', normalSide: 'DEBIT' },
+  { code: 'WARRANTY_EXPENSE', name: 'Warranty Replacement & Service Expense', kind: 'EXPENSE', normalSide: 'DEBIT' },
 ];

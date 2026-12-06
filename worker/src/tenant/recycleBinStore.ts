@@ -1299,6 +1299,8 @@ export function purgeRecycleBinEntryTx(
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM stock_movements WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM stock_lots WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM product_serials WHERE product_id = ?', row.source_id).one().c +
+      sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM inventory_units WHERE product_id = ?', row.source_id).one().c +
+      sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM warranty_claims WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM inventory_adjustments WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM sales_return_lines WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM purchase_return_lines WHERE product_id = ?', row.source_id).one().c;
