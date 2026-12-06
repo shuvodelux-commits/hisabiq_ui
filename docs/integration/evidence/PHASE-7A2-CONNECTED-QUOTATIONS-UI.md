@@ -71,7 +71,9 @@
 | `npm run test:e2e:phase7a2` | `0` | All 8 Connected Quotations + POS Conversion Handoff E2E scenarios passed under `wrangler dev` + Chromium (post-final-edit) |
 | `npx wrangler deploy --dry-run --outdir /tmp/hisabiq-cf-dryrun` | `0` | Read `208` asset files from `dist`; `Total Upload: 1352.51 KiB / gzip: 235.95 KiB`; bindings `TENANT`, `CONTROL_DB`, `MEDIA`, `ASSETS` verified (post-final-edit) |
 | `npm run test:worker:coverage` | `0` | **17 / 17** test files, **122 / 122** Workers-runtime tests passed (run with identical `worker/**`, `quotations.ts`, and `phase7a1Quotations.test.ts` head) |
+| `npm run test:e2e:phase1b` | `0` | Connected App Shell regression E2E passed (pending-module check updated from `/#/app/quotations` to `/#/app/vendors` per A5) |
 | `npm run test:e2e:phase5c` | `0` | Connected POS & Sales regression E2E passed (POS & Sales code identical at final head) |
+| `npm run test:e2e:phase6b` | `0` | Connected Expenses, Dashboard, Daybook, Audit Ledger & Global Search regression E2E passed |
 | `npm run test:e2e:phase8c2` | `0` | Connected Recycle Bin & Offline Sync regression E2E passed (Recycle Bin & Offline Sync code identical at final head) |
 
 ---
