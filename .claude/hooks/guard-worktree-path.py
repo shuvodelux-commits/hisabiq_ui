@@ -1,0 +1,1 @@
+../../vendor/super-board/hooks/guard-worktree-path.py

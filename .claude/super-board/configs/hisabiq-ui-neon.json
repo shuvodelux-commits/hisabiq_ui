@@ -76,5 +76,61 @@
   },
   "calibration": {
     "enabled": false
+  },
+  "refine": {
+    "runner": "gemini-neon-subagents",
+    "skill": ".agents/skills/ui-refine-gemini",
+    "workflow": ".github/workflows/ui-refine-gemini.yml",
+    "pr_route_marker": "UI-REFINE-GEMINI-ROUTE",
+    "dev_command": "npm run dev -- --port $PORT --host 127.0.0.1",
+    "ready_path": "/",
+    "check_commands": [
+      "npx tsc --noEmit",
+      "npm run lint",
+      "npm run check:ui-contract",
+      "CI=1 npm test",
+      "npm run build"
+    ],
+    "env_files": [],
+    "states": [
+      {
+        "name": "main"
+      }
+    ],
+    "rounds": 3,
+    "taste_file": "docs/design/taste.md",
+    "impeccable": ".agents/skills/impeccable"
+  },
+  "skill_map": {
+    "url": "https://erictechpro.github.io/super-board/skill-map",
+    "super_board_pin": "d0b7d5a6850614ca809477c1af43d5d7da408726",
+    "impeccable_pin": "e89e3ada3e875a89ac2c5d33d11e65ebef6fe285",
+    "you_type": [
+      "super-board",
+      "super-collect",
+      "ui-refine-loop",
+      "ui-refine-gemini",
+      "visual",
+      "git-sync"
+    ],
+    "board_runs": [
+      "super-build",
+      "super-qa",
+      "super-review",
+      "pr-security-review"
+    ],
+    "design_engine": "impeccable",
+    "hooks": [
+      "guard-worktree-path.py",
+      "guard-secrets.py",
+      "guard-key-literals.py",
+      "guard-delete-outside.py",
+      "guard-protected-push.py",
+      "cleanup-wt.py"
+    ],
+    "workflows": [
+      "ui-refine-loop.js",
+      "super-board-wave.js"
+    ]
   }
 }

@@ -1,0 +1,1 @@
+../../vendor/super-board/hooks/cleanup-wt.py
