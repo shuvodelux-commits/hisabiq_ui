@@ -216,6 +216,7 @@ export interface PostSaleInput {
   applyRounding?: boolean;
   overpaymentMode?: 'CHANGE' | 'ADVANCE';
   draftId?: string | null;
+  sourceQuotationId?: string | null;
   lines: PostSaleLineInput[];
   payments: PostSalePaymentInput[];
 }
@@ -365,13 +366,14 @@ export async function postConnectedSale(
     if (line.unitId !== undefined && line.unitId !== null && !isUlid(line.unitId)) {
       protocol('Invalid sale line unitId');
     }
+    const trimmedDisplayName = typeof line.displayName === 'string' ? line.displayName.trim() : '';
     return {
       productId: line.productId,
       qtyMilli: line.qtyMilli,
       ...(line.unitId ? { unitId: line.unitId } : {}),
       unitPriceMinor: line.unitPriceMinor,
       ...(lineDiscountMinor > 0 ? { lineDiscountMinor } : {}),
-      ...(line.displayName ? { displayName: line.displayName.trim() } : {}),
+      ...(trimmedDisplayName ? { displayName: trimmedDisplayName } : {}),
     };
   });
 
@@ -389,6 +391,9 @@ export async function postConnectedSale(
   if (input.draftId !== undefined && input.draftId !== null && !isUlid(input.draftId)) {
     protocol('Invalid draftId');
   }
+  if (input.sourceQuotationId !== undefined && input.sourceQuotationId !== null && !isUlid(input.sourceQuotationId)) {
+    protocol('Invalid sourceQuotationId');
+  }
 
   const body: Record<string, unknown> = {
     partyId: input.partyId,
@@ -399,6 +404,7 @@ export async function postConnectedSale(
     ...(typeof input.applyRounding === 'boolean' ? { applyRounding: input.applyRounding } : {}),
     ...(input.overpaymentMode ? { overpaymentMode: input.overpaymentMode } : {}),
     ...(input.draftId ? { draftId: input.draftId } : {}),
+    ...(input.sourceQuotationId ? { sourceQuotationId: input.sourceQuotationId } : {}),
     lines,
     payments,
   };

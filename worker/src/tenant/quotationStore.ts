@@ -978,6 +978,9 @@ export function updateQuotationTx(
 
     let resolvedCustomerName = input.customerName ?? '';
     let resolvedCustomerPhone = input.customerPhone;
+    if (!canViewPhone && !input.customerPhoneProvided && existing.party_id === input.partyId) {
+      resolvedCustomerPhone = existing.customer_phone;
+    }
     if (input.partyId) {
       const party = resolveActiveCustomerParty(ctx.sql, input.partyId);
       if (!resolvedCustomerName) resolvedCustomerName = party.name;

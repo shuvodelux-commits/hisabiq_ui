@@ -5,7 +5,14 @@ import { generateUlid } from '../src/domain/ulid.ts';
 import type { TenantDO } from '../src/tenant/TenantDO.ts';
 import { TENANT_MIGRATIONS } from '../src/tenant/migrations.ts';
 import { purgeExpiredRecycleBinTx } from '../src/tenant/recycleBinStore.ts';
-import { decodeGlobalSearchEnvelope, decodeSalesInvoiceDetail } from './liveFrontendDecoders.mjs';
+import {
+  decodeGlobalSearchEnvelope,
+  decodeQuotationConversionPreviewEnvelope,
+  decodeQuotationDeleteEnvelope,
+  decodeQuotationDetailEnvelope,
+  decodeQuotationList,
+  decodeSalesInvoiceDetail,
+} from './liveFrontendDecoders.mjs';
 
 const workerEnv = env as unknown as WorkerEnv;
 
@@ -406,6 +413,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       };
     }>('POST', '/api/v1/quotations', shop.token, createPayload, { 'Idempotency-Key': createKey });
     expect(q1Res.status, `create quotation: ${JSON.stringify(q1Res.json)}`).toBe(201);
+    expect(decodeQuotationDetailEnvelope(q1Res.json).data.id).toBe(q1Res.json.data.id);
     const q1 = q1Res.json.data;
     expect(q1.number).toBe('QT-000001');
     expect(q1.status).toBe('DRAFT');
@@ -460,6 +468,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       { status: 'SENT', expectedVersion: q1.version },
     );
     expect(sent1.status).toBe(200);
+    expect(decodeQuotationDetailEnvelope(sent1.json).data.status).toBe('SENT');
     expect(sent1.json.data.status).toBe('SENT');
 
     // Stale version conflict -> 409
@@ -495,6 +504,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       },
     );
     expect(revised.status).toBe(200);
+    expect(decodeQuotationDetailEnvelope(revised.json).data.grandTotalMinor).toBe(28_000);
     expect(revised.json.data.status).toBe('DRAFT');
     expect(revised.json.data.grandTotalMinor).toBe(28_000);
 
@@ -543,6 +553,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shop.token,
     );
     expect(dupRes.status).toBe(201);
+    expect(decodeQuotationDetailEnvelope(dupRes.json).data.number).toBe('QT-000002');
     expect(dupRes.json.data.number).toBe('QT-000002');
     expect(dupRes.json.data.status).toBe('DRAFT');
     expect(dupRes.json.data.grandTotalMinor).toBe(28_000);
@@ -585,7 +596,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       summary: { totalCount: number; openCount: number; acceptedCount: number; convertedCount: number };
     }>('GET', '/api/v1/quotations?status=EXPIRED', shop.token);
     expect(listExpired.status).toBe(200);
-    expect(listExpired.json.items.map((x) => x.id)).toEqual([expQuoteRes.json.data.id]);
+    expect(decodeQuotationList(listExpired.json).items.map((x) => x.id)).toEqual([expQuoteRes.json.data.id]);
     expect(listExpired.json.summary.totalCount).toBe(3);
 
     const wildcardList = await apiJson<{ items: Array<{ id: string }> }>(
@@ -594,7 +605,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shop.token,
     );
     expect(wildcardList.status).toBe(200);
-    expect(wildcardList.json.items.length).toBe(2);
+    expect(decodeQuotationList(wildcardList.json).items.length).toBe(2);
 
     const page1 = await apiJson<{ items: Array<{ id: string }>; nextCursor: string | null }>(
       'GET',
@@ -602,7 +613,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shop.token,
     );
     expect(page1.status).toBe(200);
-    expect(page1.json.items).toHaveLength(2);
+    expect(decodeQuotationList(page1.json).items).toHaveLength(2);
     expect(page1.json.nextCursor).toBeTruthy();
 
     const page2 = await apiJson<{ items: Array<{ id: string }>; nextCursor: string | null }>(
@@ -611,7 +622,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shop.token,
     );
     expect(page2.status).toBe(200);
-    expect(page2.json.items).toHaveLength(1);
+    expect(decodeQuotationList(page2.json).items).toHaveLength(1);
     expect(page2.json.nextCursor).toBeNull();
   });
 
@@ -686,6 +697,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       };
     }>('GET', `/api/v1/quotations/${quoteId}/conversion-preview`, shop.token);
     expect(previewRes.status).toBe(200);
+    expect(decodeQuotationConversionPreviewEnvelope(previewRes.json).data.canConvert).toBe(true);
     expect(previewRes.json.data.canConvert).toBe(true);
     expect(previewRes.json.data.partyStatus).toBe('ACTIVE');
     expect(previewRes.json.data.lines[0].priceChanged).toBe(true);
@@ -788,6 +800,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       data: { status: string; convertedSaleId: string; convertedSaleNumber: string };
     }>('GET', `/api/v1/quotations/${quoteId}`, shop.token);
     expect(postVoidQuote.status).toBe(200);
+    expect(decodeQuotationDetailEnvelope(postVoidQuote.json).data.status).toBe('CONVERTED');
     expect(postVoidQuote.json.data.status).toBe('CONVERTED');
     expect(postVoidQuote.json.data.convertedSaleId).toBe(saleRes.json.data.id);
 
@@ -951,7 +964,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shopA.token,
     );
     expect(delDraft.status).toBe(200);
-    expect(delDraft.json.data.deleted).toBe(true);
+    expect(decodeQuotationDeleteEnvelope(delDraft.json, qtId).data.deleted).toBe(true);
 
     const searchAfterDel = await apiJson<{ data: { quotations?: unknown[] } }>(
       'GET',
@@ -1218,9 +1231,10 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       };
     }>('GET', `/api/v1/quotations/${qAccId}/conversion-preview`, shop.token);
     expect(blockedPreview.status).toBe(200);
-    expect(blockedPreview.json.data.canConvert).toBe(false);
-    expect(blockedPreview.json.data.partyStatus).toBe('INACTIVE');
-    const warnCodes = blockedPreview.json.data.warnings.map((w) => w.code);
+    const decodedBlockedPreview = decodeQuotationConversionPreviewEnvelope(blockedPreview.json);
+    expect(decodedBlockedPreview.data.canConvert).toBe(false);
+    expect(decodedBlockedPreview.data.partyStatus).toBe('INACTIVE');
+    const warnCodes = decodedBlockedPreview.data.warnings.map((w) => w.code);
     expect(warnCodes).toContain('PARTY_INACTIVE');
     expect(warnCodes).toContain('UNIT_INVALID');
     expect(warnCodes).toContain('INSUFFICIENT_STOCK');
@@ -1554,7 +1568,7 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       { status: 'SENT', expectedVersion: inOffer.json.data.version },
     );
     expect(sentByStaff.status).toBe(200);
-    expect(sentByStaff.json.data.customerPhone).toBeNull();
+    expect(decodeQuotationDetailEnvelope(sentByStaff.json).data.customerPhone).toBeNull();
 
     // GET list with status=SENT, fromDate, toDate & search without party.customer.view
     const sentList = await apiJson<{ items: Array<{ id: string; customerPhone: string | null }> }>(
@@ -1571,8 +1585,59 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       viewOnly.token,
     );
     expect(sentByName.status).toBe(200);
-    expect(sentByName.json.items.map((q) => q.id)).toContain(inOffer.json.data.id);
-    expect(sentByName.json.items[0].customerPhone).toBeNull();
+    const decodedSentList = decodeQuotationList(sentByName.json);
+    expect(decodedSentList.items.map((q) => q.id)).toContain(inOffer.json.data.id);
+    expect(decodedSentList.items[0].customerPhone).toBeNull();
+
+    // Walk-in phone preservation when revised without party.customer.view vs explicit clear by owner
+    const walkInPhoneQuote = await apiJson<{ data: { id: string; version: number; customerPhone: string | null } }>(
+      'POST',
+      '/api/v1/quotations',
+      shop.token,
+      {
+        customerName: 'Walk-in Protected',
+        customerPhone: '01799887766',
+        lines: [{ productId: offerProdId, qtyMilli: 1000 }],
+      },
+      { 'Idempotency-Key': generateUlid() },
+    );
+    expect(walkInPhoneQuote.status).toBe(201);
+    expect(walkInPhoneQuote.json.data.customerPhone).toBe('01799887766');
+
+    const staffReviseWalkIn = await apiJson<{ data: { version: number; customerPhone: string | null } }>(
+      'PUT',
+      `/api/v1/quotations/${walkInPhoneQuote.json.data.id}`,
+      viewOnly.token,
+      {
+        expectedVersion: walkInPhoneQuote.json.data.version,
+        customerName: 'Walk-in Revised By Staff',
+        lines: [{ productId: offerProdId, qtyMilli: 2000 }],
+      },
+    );
+    expect(staffReviseWalkIn.status).toBe(200);
+    expect(decodeQuotationDetailEnvelope(staffReviseWalkIn.json).data.customerPhone).toBeNull();
+
+    const ownerCheckWalkIn = await apiJson<{ data: { version: number; customerPhone: string | null } }>(
+      'GET',
+      `/api/v1/quotations/${walkInPhoneQuote.json.data.id}`,
+      shop.token,
+    );
+    expect(ownerCheckWalkIn.status).toBe(200);
+    expect(ownerCheckWalkIn.json.data.customerPhone).toBe('01799887766');
+
+    const ownerClearWalkInPhone = await apiJson<{ data: { customerPhone: string | null } }>(
+      'PUT',
+      `/api/v1/quotations/${walkInPhoneQuote.json.data.id}`,
+      shop.token,
+      {
+        expectedVersion: ownerCheckWalkIn.json.data.version,
+        customerName: 'Walk-in Phone Cleared',
+        customerPhone: null,
+        lines: [{ productId: offerProdId, qtyMilli: 2000 }],
+      },
+    );
+    expect(ownerClearWalkInPhone.status).toBe(200);
+    expect(decodeQuotationDetailEnvelope(ownerClearWalkInPhone.json).data.customerPhone).toBeNull();
 
     // 3. Query & body validation bounds (400 / 404 / 409)
     const badQueries = [
@@ -1740,10 +1805,11 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       shop.token,
     );
     expect(prevBlocked.status).toBe(200);
-    expect(prevBlocked.json.data.canConvert).toBe(false);
-    expect(prevBlocked.json.data.partyStatus).toBe('MISSING');
-    expect(prevBlocked.json.data.warnings.map((w) => w.code)).toContain('PRODUCT_INACTIVE');
-    expect(prevBlocked.json.data.warnings.map((w) => w.code)).toContain('PARTY_MISSING');
+    const decodedPrevBlocked = decodeQuotationConversionPreviewEnvelope(prevBlocked.json);
+    expect(decodedPrevBlocked.data.canConvert).toBe(false);
+    expect(decodedPrevBlocked.data.partyStatus).toBe('MISSING');
+    expect(decodedPrevBlocked.data.warnings.map((w) => w.code)).toContain('PRODUCT_INACTIVE');
+    expect(decodedPrevBlocked.data.warnings.map((w) => w.code)).toContain('PARTY_MISSING');
 
     // Restore CUSTOMER role so subsequent duplicate on linked inOffer succeeds cleanly
     await runInDurableObject(stub, async (_inst: TenantDO, state) => {
@@ -2079,8 +2145,9 @@ describe('Phase 7A-1 (MOD-010): Quotations Backend, Atomic POS Conversion & D20 
       data: { warnings: Array<{ code: string }>; lines: Array<{ insufficientStock: boolean }> };
     }>('GET', `/api/v1/quotations/${splitQuote.json.data.id}/conversion-preview`, shop.token);
     expect(splitPreview.status).toBe(200);
-    expect(splitPreview.json.data.lines.every((l) => l.insufficientStock)).toBe(true);
-    expect(splitPreview.json.data.warnings.some((w) => w.code === 'INSUFFICIENT_STOCK')).toBe(true);
+    const decodedSplitPreview = decodeQuotationConversionPreviewEnvelope(splitPreview.json);
+    expect(decodedSplitPreview.data.lines.every((l) => l.insufficientStock)).toBe(true);
+    expect(decodedSplitPreview.data.warnings.some((w) => w.code === 'INSUFFICIENT_STOCK')).toBe(true);
 
     // DELETE on ACCEPTED must return 409 INVALID_STATE; then ACCEPTED -> DRAFT succeeds
     expect((await apiJson('DELETE', `/api/v1/quotations/${splitQuote.json.data.id}`, shop.token)).status).toBe(409);

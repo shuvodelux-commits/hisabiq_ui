@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -79,16 +79,27 @@ import {
   parseQtyInputToMilli,
   parseTakaInputToMinor,
   postConnectedSale,
+  roundHalfUpDiv,
   wireMoneyAccountCode as wireAccountCode,
 } from './sales-writes.ts';
+import {
+  canViewQuotations,
+  mapPreviewLineToPosCartLine,
+  readQuotationConversionPreview,
+  type ServerQuotationConversionPreview,
+} from './quotations.ts';
 
 const EMPTY_PERMISSIONS: readonly string[] = [];
+const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 interface PosCartLine {
   lineKey: string;
   productId: string;
   productName: string;
   unitName: string;
+  unitId?: string | null;
+  unitFactorMilli?: number;
+  displayName?: string | null;
   qtyText: string;
   qtyMilli: number;
   priceText: string;
@@ -96,6 +107,15 @@ interface PosCartLine {
   discountText: string;
   lineDiscountMinor: number;
   sellableOwnedQty: number;
+  quotedUnitPriceMinor?: number;
+  currentUnitPriceMinor?: number | null;
+  priceChanged?: boolean;
+  compoundConverted?: boolean;
+  unitFallback?: boolean;
+  roundingDeltaMinor?: number;
+  discountClamped?: boolean;
+  fromQuotation?: boolean;
+  blockedReason?: 'PRODUCT_INACTIVE' | 'PRODUCT_MISSING' | null;
 }
 
 interface PaymentSplitRow {
@@ -122,6 +142,7 @@ export function ConnectedPosWorkspace() {
   const cash = useOptionalCashSession();
   const { text } = useUiCopy();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const isAuth = snapshot.status === 'authenticated';
   const identityKey = isAuth ? `${snapshot.tenantId}:${snapshot.userId}:${snapshot.epoch}` : '';
@@ -135,6 +156,7 @@ export function ConnectedPosWorkspace() {
 
   const canPos = hasAnyPosAccess(permissions);
   const canSeeSales = canViewSales(permissions);
+  const canSeeQuotations = canViewQuotations(permissions);
   const canSeeCustomers = permissions.includes('party.customer.view');
   const canSeeMoney = canViewAnyMoneyAccount(permissions);
   const canOfflinePush = permissions.includes('offline.sync.push');
@@ -255,6 +277,15 @@ export function ConnectedPosWorkspace() {
   const [draftBusy, setDraftBusy] = useState(false);
   const draftOpIdRef = useRef<string>(generateOperationId());
 
+  // Quotation conversion handoff state (?quotation=<ulid>)
+  const [sourceQuotation, setSourceQuotation] = useState<ServerQuotationConversionPreview | null>(null);
+  const [quotationLoading, setQuotationLoading] = useState(false);
+  const [quotationLoadError, setQuotationLoadError] = useState<string | null>(null);
+  const [quotationWalkInConfirmed, setQuotationWalkInConfirmed] = useState(false);
+  const quotationGenRef = useRef(0);
+  const quotationAbortRef = useRef<AbortController | null>(null);
+  const loadedQuotationIdRef = useRef<string | null>(null);
+
   // Submission & receipt dialog state
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -316,10 +347,20 @@ export function ConnectedPosWorkspace() {
       (!cash.sessionOpen || cash.sessionDate !== businessDate),
   );
 
+  const quotationPartyBlocked = Boolean(
+    sourceQuotation &&
+      (sourceQuotation.partyStatus === 'INACTIVE' || sourceQuotation.partyStatus === 'MISSING') &&
+      !selectedPartyId &&
+      !quotationWalkInConfirmed,
+  );
+
   // Reset ALL tenant-scoped workspace state, busy flags & dialogs on identity/tenant change (zero cross-tenant leakage)
   useEffect(() => {
     productsGenRef.current += 1;
     lookupsGenRef.current += 1;
+    quotationGenRef.current += 1;
+    quotationAbortRef.current?.abort();
+    loadedQuotationIdRef.current = null;
     setSearchQuery('');
     setProducts([]);
     setNegativePolicy('BLOCK');
@@ -333,11 +374,16 @@ export function ConnectedPosWorkspace() {
     setSaveDraftDialogOpen(false);
     setDraftLabel('');
     setDraftBusy(false);
+    setSourceQuotation(null);
+    setQuotationLoading(false);
+    setQuotationLoadError(null);
+    setQuotationWalkInConfirmed(false);
     setSubmitting(false);
     setLines([]);
     setSelectedPartyId('');
     setStanding(null);
     setPayments([]);
+    setBusinessDate(businessToday());
     setInvoiceDiscountText('');
     setInvoiceDiscountMinor(0);
     setApplyRounding(false);
@@ -351,6 +397,125 @@ export function ConnectedPosWorkspace() {
     resetSaleOpId();
     draftOpIdRef.current = generateOperationId();
   }, [identityKey, resetSaleOpId]);
+
+  const stripQuotationParam = useCallback(() => {
+    if (!searchParams.has('quotation')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('quotation');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // Load conversion-preview when navigated with /app/pos?quotation=<ulid>
+  const requestedQuotationId = searchParams.get('quotation');
+  useEffect(() => {
+    if (!requestedQuotationId || !isAuth || !canPos) return;
+    if (!ULID_RE.test(requestedQuotationId)) {
+      setQuotationLoadError(
+        textRef.current('Invalid quotation reference in URL.', 'ইউআরএলে কোটেশনের আইডি সঠিক নয়।'),
+      );
+      return;
+    }
+    if (loadedQuotationIdRef.current === requestedQuotationId) return;
+
+    quotationAbortRef.current?.abort();
+    const controller = new AbortController();
+    quotationAbortRef.current = controller;
+    const expectedId = identityRef.current;
+    const gen = ++quotationGenRef.current;
+
+    setQuotationLoading(true);
+    setQuotationLoadError(null);
+
+    readQuotationConversionPreview(tokenRef.current, requestedQuotationId, controller.signal)
+      .then((preview) => {
+        if (
+          identityRef.current !== expectedId ||
+          quotationGenRef.current !== gen ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        loadedQuotationIdRef.current = preview.quotation.id;
+        setSourceQuotation(preview);
+        setQuotationLoadError(null);
+        setQuotationWalkInConfirmed(false);
+        setActiveDraftId(null);
+        setActiveDraftVersion(null);
+        setPayments([]);
+        setSubmitError(null);
+        resetSaleOpId();
+
+        setSelectedPartyId(
+          preview.partyStatus === 'ACTIVE' && preview.quotation.partyId
+            ? preview.quotation.partyId
+            : '',
+        );
+        setStanding(null);
+        setBusinessDate(businessToday());
+        setDueDate('');
+        setOverpaymentMode('CHANGE');
+        const invDisc = preview.quotation.discountMinor;
+        setInvoiceDiscountMinor(invDisc);
+        setInvoiceDiscountText(invDisc > 0 ? formatMinorToTakaInput(invDisc) : '');
+        setApplyRounding(false);
+        setNotes(preview.quotation.note ?? '');
+        setLines(
+          preview.lines.map((line) => {
+            const mapped = mapPreviewLineToPosCartLine(line);
+            return {
+              lineKey: generateOperationId(),
+              productId: mapped.productId,
+              productName: mapped.productName,
+              unitName: mapped.unitName,
+              unitId: mapped.unitId,
+              unitFactorMilli: mapped.unitFactorMilli,
+              displayName: mapped.displayName,
+              qtyMilli: mapped.qtyMilli,
+              qtyText: formatQtyMilli(mapped.qtyMilli),
+              unitPriceMinor: mapped.unitPriceMinor,
+              priceText: formatMinorToTakaInput(mapped.unitPriceMinor),
+              lineDiscountMinor: mapped.lineDiscountMinor,
+              discountText:
+                mapped.lineDiscountMinor > 0 ? formatMinorToTakaInput(mapped.lineDiscountMinor) : '',
+              sellableOwnedQty: mapped.sellableOwnedQty,
+              quotedUnitPriceMinor: mapped.quotedUnitPriceMinor,
+              currentUnitPriceMinor: mapped.currentUnitPriceMinor,
+              priceChanged: mapped.priceChanged,
+              compoundConverted: mapped.compoundConverted,
+              unitFallback: mapped.unitFallback,
+              roundingDeltaMinor: mapped.roundingDeltaMinor,
+              discountClamped: mapped.discountClamped,
+              fromQuotation: true,
+              blockedReason: mapped.blockedReason,
+            };
+          }),
+        );
+      })
+      .catch((err) => {
+        if (
+          controller.signal.aborted ||
+          identityRef.current !== expectedId ||
+          quotationGenRef.current !== gen
+        ) {
+          return;
+        }
+        setSourceQuotation(null);
+        loadedQuotationIdRef.current = null;
+        setQuotationLoadError(
+          errorMessage(
+            err,
+            textRef.current('Could not load quotation for conversion', 'রূপান্তরের জন্য কোটেশন লোড করা যায়নি'),
+          ),
+        );
+      })
+      .finally(() => {
+        if (identityRef.current === expectedId && quotationGenRef.current === gen) {
+          setQuotationLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [identityKey, requestedQuotationId, isAuth, canPos, resetSaleOpId]);
 
   // Close product dropdown on outside click
   useEffect(() => {
@@ -487,7 +652,9 @@ export function ConnectedPosWorkspace() {
       resetSaleOpId();
       setSubmitError(null);
       setLines((prev) => {
-        const existingIdx = prev.findIndex((l) => l.productId === product.id);
+        const existingIdx = prev.findIndex(
+          (l) => !l.fromQuotation && l.productId === product.id && (l.unitId ?? null) === null && (l.unitFactorMilli ?? 1000) === 1000,
+        );
         if (existingIdx >= 0) {
           return prev.map((line, idx) => {
             if (idx !== existingIdx) return line;
@@ -507,6 +674,8 @@ export function ConnectedPosWorkspace() {
             productId: product.id,
             productName: product.name,
             unitName: product.unitName,
+            unitId: null,
+            unitFactorMilli: 1000,
             qtyText: '1',
             qtyMilli: 1000,
             priceText: formatMinorToTakaInput(unitPrice),
@@ -584,6 +753,38 @@ export function ConnectedPosWorkspace() {
     setLines((prev) => prev.filter((l) => l.lineKey !== lineKey));
   };
 
+  const applyLineCurrentPrice = (lineKey: string) => {
+    resetSaleOpId();
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.lineKey !== lineKey || l.currentUnitPriceMinor === undefined || l.currentUnitPriceMinor === null) {
+          return l;
+        }
+        return {
+          ...l,
+          unitPriceMinor: l.currentUnitPriceMinor,
+          priceText: formatMinorToTakaInput(l.currentUnitPriceMinor),
+        };
+      }),
+    );
+  };
+
+  const applyAllCurrentPrices = () => {
+    resetSaleOpId();
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!l.priceChanged || l.currentUnitPriceMinor === undefined || l.currentUnitPriceMinor === null) {
+          return l;
+        }
+        return {
+          ...l,
+          unitPriceMinor: l.currentUnitPriceMinor,
+          priceText: formatMinorToTakaInput(l.currentUnitPriceMinor),
+        };
+      }),
+    );
+  };
+
   const setExactPayment = () => {
     if (!defaultCashAccount) {
       toast.error(text('No active payment account visible for your role', 'আপনার ভূমিকার জন্য কোনো পেমেন্ট অ্যাকাউন্ট নেই'));
@@ -645,7 +846,24 @@ export function ConnectedPosWorkspace() {
     setPayments((prev) => prev.filter((p) => p.rowKey !== rowKey));
   };
 
+  const detachQuotation = useCallback(() => {
+    quotationAbortRef.current?.abort();
+    loadedQuotationIdRef.current = null;
+    setSourceQuotation(null);
+    setQuotationLoading(false);
+    setQuotationLoadError(null);
+    setQuotationWalkInConfirmed(false);
+    stripQuotationParam();
+  }, [stripQuotationParam]);
+
   const clearCart = useCallback(() => {
+    quotationAbortRef.current?.abort();
+    loadedQuotationIdRef.current = null;
+    setSourceQuotation(null);
+    setQuotationLoading(false);
+    setQuotationLoadError(null);
+    setQuotationWalkInConfirmed(false);
+    stripQuotationParam();
     setLines([]);
     setSelectedPartyId('');
     setStanding(null);
@@ -660,7 +878,7 @@ export function ConnectedPosWorkspace() {
     setActiveDraftVersion(null);
     setSubmitError(null);
     resetSaleOpId();
-  }, [resetSaleOpId]);
+  }, [resetSaleOpId, stripQuotationParam]);
 
   const validateCartLinesAndDiscounts = ():
     | { error: string }
@@ -876,6 +1094,7 @@ export function ConnectedPosWorkspace() {
           }
         }
       }
+      detachQuotation();
       setLines(restoredLines);
       setSelectedPartyId(typeof cart.partyId === 'string' ? cart.partyId : '');
       if (typeof cart.businessDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cart.businessDate)) {
@@ -927,22 +1146,63 @@ export function ConnectedPosWorkspace() {
   // --- Atomic Sale Submission ---
   const handleCompleteSale = async () => {
     setSubmitError(null);
+    if (quotationLoading) {
+      setSubmitError(
+        text(
+          'Wait for the quotation conversion preview to finish loading.',
+          'কোটেশন কনভার্শন প্রিভিউ লোড হওয়া পর্যন্ত অপেক্ষা করুন।',
+        ),
+      );
+      return;
+    }
+    if (quotationPartyBlocked) {
+      setSubmitError(
+        text(
+          'Quoted customer is inactive/missing. Select an active customer or confirm Walk-in conversion above.',
+          'কোটেশনের ক্রেতা নিষ্ক্রিয়/অপ্রাপ্য। সক্রিয় ক্রেতা নির্বাচন করুন অথবা ওয়াক-ইন হিসেবে নিশ্চিত করুন।',
+        ),
+      );
+      return;
+    }
     if (lines.length === 0) {
       setSubmitError(text('Add at least one product to the cart.', 'কার্টে কমপক্ষে একটি পণ্য যোগ করুন।'));
       return;
     }
+
+    const blockedLine = lines.find((l) => l.blockedReason);
+    if (blockedLine) {
+      setSubmitError(
+        text(
+          `Remove unavailable/inactive item "${blockedLine.productName}" before completing the sale.`,
+          `বিক্রি সম্পন্ন করার আগে নিষ্ক্রিয়/অপ্রাপ্য পণ্য "${blockedLine.productName}" সরিয়ে নিন।`,
+        ),
+      );
+      return;
+    }
+
     const validated = validateCartLinesAndDiscounts();
     if ('error' in validated) {
       setSubmitError(validated.error);
       return;
     }
 
+    const requestedBaseByProduct = new Map<string, { qtyMilli: number; available: number; name: string }>();
     for (const item of validated.parsedLines) {
-      if (negativePolicy === 'BLOCK' && item.qtyMilli > item.line.sellableOwnedQty) {
+      const factor = BigInt(item.line.unitFactorMilli ?? 1000);
+      const baseQty = roundHalfUpDiv(BigInt(item.qtyMilli) * factor, 1000n);
+      const prev = requestedBaseByProduct.get(item.line.productId);
+      requestedBaseByProduct.set(item.line.productId, {
+        qtyMilli: (prev?.qtyMilli ?? 0) + baseQty,
+        available: item.line.sellableOwnedQty,
+        name: item.line.productName,
+      });
+    }
+    for (const req of requestedBaseByProduct.values()) {
+      if (negativePolicy === 'BLOCK' && req.qtyMilli > req.available) {
         setSubmitError(
           text(
-            `Insufficient stock for ${item.line.productName} (available ${formatQtyMilli(item.line.sellableOwnedQty)} ${item.line.unitName}).`,
-            `${item.line.productName}-এর পর্যাপ্ত স্টক নেই (মজুত ${formatQtyMilli(item.line.sellableOwnedQty)} ${item.line.unitName})।`,
+            `Insufficient stock for ${req.name} (requested ${formatQtyMilli(req.qtyMilli)} base units, available ${formatQtyMilli(req.available)}).`,
+            `${req.name}-এর পর্যাপ্ত স্টক নেই (চাহিদা ${formatQtyMilli(req.qtyMilli)}, মজুত ${formatQtyMilli(req.available)})।`,
           ),
         );
         return;
@@ -1024,11 +1284,14 @@ export function ConnectedPosWorkspace() {
       applyRounding,
       overpaymentMode: submitOverpaymentMode,
       draftId: activeDraftId,
+      ...(sourceQuotation ? { sourceQuotationId: sourceQuotation.quotation.id } : {}),
       lines: validated.parsedLines.map((x) => ({
         productId: x.line.productId,
         qtyMilli: x.qtyMilli,
+        ...(x.line.unitId ? { unitId: x.line.unitId } : {}),
         unitPriceMinor: x.unitPriceMinor,
         lineDiscountMinor: x.lineDiscountMinor,
+        ...(x.line.displayName ? { displayName: x.line.displayName } : {}),
       })),
       payments: validatedPayments,
     };
@@ -1051,6 +1314,7 @@ export function ConnectedPosWorkspace() {
           applyRounding: saleBody.applyRounding,
           overpaymentMode: saleBody.overpaymentMode,
           ...(includeDraftId && saleBody.draftId ? { draftId: saleBody.draftId } : {}),
+          ...(saleBody.sourceQuotationId ? { sourceQuotationId: saleBody.sourceQuotationId } : {}),
           lines: saleBody.lines,
           payments: saleBody.payments,
         },
@@ -1075,6 +1339,15 @@ export function ConnectedPosWorkspace() {
 
     setSubmitting(true);
     try {
+      if (!isOnline && sourceQuotation) {
+        const offlineQuoteMsg = text(
+          'Converting a quotation requires an online connection to lock the quotation atomically. Reconnect or detach the quotation to sell offline.',
+          'কোটেশন রূপান্তরের জন্য অনলাইন সংযোগ প্রয়োজন। অফলাইনে বিক্রি করতে সংযোগ দিন অথবা কোটেশন আলাদা করুন।',
+        );
+        setSubmitError(offlineQuoteMsg);
+        toast.error(offlineQuoteMsg);
+        return;
+      }
       if (!isOnline && offlineSnapshotReady && canOfflinePush) {
         await queueInIndexedDb(false);
         return;
@@ -1089,7 +1362,7 @@ export function ConnectedPosWorkspace() {
       void cash?.refresh();
     } catch (err) {
       if (identityRef.current !== expectedId) return;
-      if (err instanceof ApiError && err.kind === 'network' && offlineSnapshotReady && canOfflinePush) {
+      if (err instanceof ApiError && err.kind === 'network' && offlineSnapshotReady && canOfflinePush && !sourceQuotation) {
         await queueInIndexedDb(true);
         return;
       }
@@ -1101,16 +1374,29 @@ export function ConnectedPosWorkspace() {
     }
   };
 
-  const customerOptions = useMemo(
-    () => [
+  const customerOptions = useMemo(() => {
+    const opts = [
       { value: '', label: text('Walk-in Customer (Cash)', 'ওয়াক-ইন ক্রেতা (নগদ)') },
       ...customers.map((c) => ({
         value: c.id,
         label: c.phone ? `${c.name} · ${c.phone}` : c.name,
       })),
-    ],
-    [customers, text],
-  );
+    ];
+    if (
+      sourceQuotation &&
+      sourceQuotation.partyStatus === 'ACTIVE' &&
+      sourceQuotation.quotation.partyId &&
+      !customers.some((c) => c.id === sourceQuotation.quotation.partyId)
+    ) {
+      opts.splice(1, 0, {
+        value: sourceQuotation.quotation.partyId,
+        label: sourceQuotation.quotation.customerPhone
+          ? `${sourceQuotation.quotation.customerName} · ${sourceQuotation.quotation.customerPhone}`
+          : sourceQuotation.quotation.customerName,
+      });
+    }
+    return opts;
+  }, [customers, sourceQuotation, text]);
 
   const accountOptions = useMemo(
     () =>
@@ -1256,6 +1542,172 @@ export function ConnectedPosWorkspace() {
             <Button type="button" size="sm" variant="outline" onClick={() => cash.setOpen(true)}>
               {text('Open Cash Day', 'ক্যাশ ডে খুলুন')}
             </Button>
+          )}
+        </div>
+      )}
+
+      {quotationLoading && (
+        <div
+          data-pos-quotation-loading=""
+          className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-[12px] text-teal-900 dark:border-teal-800/60 dark:bg-teal-950/30 dark:text-teal-200"
+        >
+          <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
+          <span>{text('Loading quotation conversion preview...', 'কোটেশন কনভার্শন প্রিভিউ লোড হচ্ছে...')}</span>
+        </div>
+      )}
+
+      {quotationLoadError && (
+        <div
+          data-pos-quotation-error=""
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+            {quotationLoadError}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {canSeeQuotations && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => navigate('/app/quotations')}
+              >
+                {text('Back to Quotations', 'কোটেশনে ফিরুন')}
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="ghost" onClick={detachQuotation}>
+              {text('Dismiss', 'বন্ধ করুন')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {sourceQuotation && (
+        <div
+          data-pos-quotation-banner={sourceQuotation.quotation.id}
+          className="space-y-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-[12px] text-teal-950 dark:border-teal-800/60 dark:bg-teal-950/30 dark:text-teal-100"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <FileText className="size-4 shrink-0 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+              <span>
+                {text('Converting Quotation', 'কোটেশন থেকে বিক্রি')}{' '}
+                <strong className="font-semibold">{sourceQuotation.quotation.number}</strong> ·{' '}
+                {sourceQuotation.quotation.customerName} · {text('Valid until', 'মেয়াদ')}{' '}
+                {sourceQuotation.quotation.validUntil} · {text('Quoted', 'কোটকৃত')}{' '}
+                <strong className="font-semibold">
+                  {formatMinorBdt(sourceQuotation.quotation.grandTotalMinor)}
+                </strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {lines.some(
+                (l) =>
+                  l.priceChanged &&
+                  l.currentUnitPriceMinor !== undefined &&
+                  l.currentUnitPriceMinor !== null,
+              ) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-pos-quotation-apply-current-prices=""
+                  onClick={applyAllCurrentPrices}
+                >
+                  {text('Use Current Prices', 'বর্তমান দাম ব্যবহার করুন')}
+                </Button>
+              )}
+              {canSeeQuotations && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    navigate(`/app/quotations?quote=${encodeURIComponent(sourceQuotation.quotation.id)}`)
+                  }
+                >
+                  {text('View Quotation', 'কোটেশন দেখুন')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-pos-quotation-detach=""
+                onClick={detachQuotation}
+              >
+                <X className="mr-1 size-3.5" aria-hidden="true" />
+                {text('Detach Quotation', 'কোটেশন আলাদা করুন')}
+              </Button>
+            </div>
+          </div>
+
+          {sourceQuotation.warnings.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {sourceQuotation.warnings.map((w, wIdx) => {
+                const isBlockingWarning =
+                  w.code === 'PRODUCT_MISSING' ||
+                  w.code === 'PRODUCT_INACTIVE' ||
+                  w.code === 'PARTY_MISSING' ||
+                  w.code === 'PARTY_INACTIVE' ||
+                  w.code === 'UNIT_INVALID';
+                return (
+                  <div
+                    key={`${w.code}:${w.lineId ?? w.productId ?? wIdx}`}
+                    data-pos-quotation-warning={w.code}
+                    className={
+                      isBlockingWarning
+                        ? 'inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-rose-100/80 px-2 py-1 text-[11px] font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200'
+                        : 'inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-100/80 px-2 py-1 text-[11px] font-medium text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200'
+                    }
+                  >
+                    <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {w.code}: {w.message}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {quotationPartyBlocked && (
+            <div
+              data-pos-quotation-party-guard=""
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-300 bg-rose-50 px-2.5 py-2 text-[12px] text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+            >
+              <span>
+                {text(
+                  `Original customer "${sourceQuotation.quotation.customerName}" is ${sourceQuotation.partyStatus.toLowerCase()}. Choose an active customer below or explicitly convert as Walk-in.`,
+                  `মূল ক্রেতা "${sourceQuotation.quotation.customerName}" বর্তমানে সক্রিয় নন। নিচ থেকে সক্রিয় ক্রেতা বাছুন অথবা ওয়াক-ইন হিসেবে নিশ্চিত করুন।`,
+                )}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                data-pos-confirm-walkin-override=""
+                onClick={() => {
+                  resetSaleOpId();
+                  setQuotationWalkInConfirmed(true);
+                }}
+              >
+                {text('Continue as Walk-in Customer', 'ওয়াক-ইন হিসেবে চালিয়ে যান')}
+              </Button>
+            </div>
+          )}
+
+          {lines.some(
+            (l) => l.compoundConverted || l.unitFallback || (l.roundingDeltaMinor && l.roundingDeltaMinor !== 0),
+          ) && (
+            <div className="text-[11px] text-teal-800 dark:text-teal-200">
+              {text(
+                'Compound pack quantities or retired units were normalized into POS base/pack units with exact BigInt price adjustments shown per row.',
+                'কম্পাউন্ড প্যাক পরিমাণ বা বাতিল ইউনিট পিওএস ইউনিটে রূপান্তর করা হয়েছে এবং প্রয়োজনীয় দাম সমন্বয় সারিতে দেখানো হয়েছে।',
+              )}
+            </div>
           )}
         </div>
       )}
@@ -1482,20 +1934,109 @@ export function ConnectedPosWorkspace() {
                         line.unitPriceMinor,
                         line.lineDiscountMinor,
                       );
-                      const overStock = line.qtyMilli > line.sellableOwnedQty;
+                      const factorMilli = BigInt(line.unitFactorMilli ?? 1000);
+                      const lineBaseQtyMilli = roundHalfUpDiv(BigInt(line.qtyMilli) * factorMilli, 1000n);
+                      const overStock = lineBaseQtyMilli > line.sellableOwnedQty;
                       return (
                         <TableRow key={line.lineKey} data-pos-cart-row={line.productId}>
                           <TableCell className="text-ink-500">{index + 1}</TableCell>
                           <TableCell>
-                            <div className="font-medium text-ink">{line.productName}</div>
+                            <div className="font-medium text-ink">
+                              {line.productName}
+                              {line.displayName && line.displayName !== line.productName ? (
+                                <span className="ml-1.5 font-normal text-ink-500">({line.displayName})</span>
+                              ) : null}
+                            </div>
                             <div data-table-helper="" className="text-ink-500">
                               {line.unitName} · {text('Stock:', 'স্টক:')} {formatQtyMilli(line.sellableOwnedQty)}
+                              {(line.unitFactorMilli ?? 1000) !== 1000 && (
+                                <span className="ml-1">
+                                  ({formatQtyMilli(lineBaseQtyMilli)} {text('base', 'বেস')})
+                                </span>
+                              )}
                               {overStock && (
                                 <span className="ml-1.5 font-medium text-amber-700">
                                   ({negativePolicy === 'BLOCK' ? text('Exceeds stock', 'স্টক অতিক্রম') : text('Negative stock', 'নেগেটিভ স্টক')})
                                 </span>
                               )}
                             </div>
+                            {line.blockedReason && (
+                              <div
+                                data-table-helper=""
+                                data-pos-line-blocked={line.productId}
+                                className="mt-0.5 font-medium text-rose-700 dark:text-rose-300"
+                              >
+                                {line.blockedReason === 'PRODUCT_MISSING'
+                                  ? text(
+                                      'Product missing from catalog — remove line to post.',
+                                      'পণ্যটি ক্যাটালগে নেই — বিক্রি করতে সারিটি সরান।',
+                                    )
+                                  : text(
+                                      'Product inactive — remove line to post.',
+                                      'পণ্যটি নিষ্ক্রিয় — বিক্রি করতে সারিটি সরান।',
+                                    )}
+                              </div>
+                            )}
+                            {line.priceChanged && line.quotedUnitPriceMinor !== undefined && (
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                <span
+                                  data-table-helper=""
+                                  className="font-medium text-amber-800 dark:text-amber-300"
+                                >
+                                  {text('Quoted:', 'কোট:')}{' '}
+                                  {formatMinorBdt(line.quotedUnitPriceMinor)} ·{' '}
+                                  {text('Current:', 'বর্তমান:')}{' '}
+                                  {line.currentUnitPriceMinor !== undefined && line.currentUnitPriceMinor !== null
+                                    ? formatMinorBdt(line.currentUnitPriceMinor)
+                                    : text('Unavailable', 'পাওয়া যায়নি')}
+                                </span>
+                                {line.currentUnitPriceMinor !== undefined &&
+                                  line.currentUnitPriceMinor !== null && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      data-pos-use-current-price={line.productId}
+                                      disabled={line.unitPriceMinor === line.currentUnitPriceMinor}
+                                      onClick={() => applyLineCurrentPrice(line.lineKey)}
+                                    >
+                                      {line.unitPriceMinor === line.currentUnitPriceMinor
+                                        ? text('Current Applied', 'বর্তমান দাম প্রযোজ্য')
+                                        : text('Use Current Price', 'বর্তমান দাম দিন')}
+                                    </Button>
+                                  )}
+                              </div>
+                            )}
+                            {(line.compoundConverted ||
+                              line.unitFallback ||
+                              line.discountClamped ||
+                              (line.roundingDeltaMinor && line.roundingDeltaMinor !== 0)) && (
+                              <div data-table-helper="" className="mt-0.5 text-ink-500">
+                                {line.compoundConverted
+                                  ? text(
+                                      'Compound quantity converted into base units.',
+                                      'কম্পাউন্ড পরিমাণ বেস ইউনিটে রূপান্তরিত হয়েছে।',
+                                    )
+                                  : line.unitFallback
+                                    ? text(
+                                        'Retired pack unit converted to base unit.',
+                                        'বাতিল প্যাক ইউনিট বেস ইউনিটে রূপান্তরিত হয়েছে।',
+                                      )
+                                    : null}
+                                {line.roundingDeltaMinor ? (
+                                  <span className="ml-1">
+                                    ({text('Rounding delta:', 'রাউন্ডিং পার্থক্য:')}{' '}
+                                    {line.roundingDeltaMinor > 0 ? '+' : '-'}
+                                    {formatMinorBdt(Math.abs(line.roundingDeltaMinor))})
+                                  </span>
+                                ) : null}
+                                {line.discountClamped ? (
+                                  <span className="ml-1 font-medium text-amber-700 dark:text-amber-300">
+                                    ({text('Line discount capped to converted subtotal', 'ছাড় রূপান্তরিত মূল্যে সমন্বিত')})
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Input
@@ -1774,7 +2315,7 @@ export function ConnectedPosWorkspace() {
               className="w-full gap-2"
               data-erp-workflow-action="complete"
               data-pos-complete-sale=""
-              disabled={submitting || lines.length === 0 || cashBlockedBySession}
+              disabled={submitting || quotationLoading || quotationPartyBlocked || lines.length === 0 || cashBlockedBySession}
               onClick={() => void handleCompleteSale()}
             >
               <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -1929,9 +2470,36 @@ export function ConnectedPosWorkspace() {
                   <dd className="font-medium">{formatMinorBdt(postedSale.advanceMinor)}</dd>
                 </div>
               )}
+              {postedSale.sourceQuotationId && (
+                <div className="flex justify-between gap-2 text-teal-700 dark:text-teal-300">
+                  <dt>{text('Converted from', 'মূল কোটেশন')}</dt>
+                  <dd className="font-medium">
+                    {postedSale.sourceQuotationNumber ?? postedSale.sourceQuotationId}
+                  </dd>
+                </div>
+              )}
             </dl>
           )}
           <DialogFooter>
+            {postedSale && postedSale.sourceQuotationId && canSeeQuotations && (
+              <Button
+                type="button"
+                variant="outline"
+                data-pos-receipt-source-quotation=""
+                onClick={() => {
+                  const qId = postedSale.sourceQuotationId;
+                  setPostedSale(null);
+                  if (qId) {
+                    navigate(`/app/quotations?quote=${encodeURIComponent(qId)}`);
+                  }
+                }}
+              >
+                {text(
+                  `View ${postedSale.sourceQuotationNumber ?? 'Quotation'}`,
+                  `${postedSale.sourceQuotationNumber ?? 'কোটেশন'} দেখুন`,
+                )}
+              </Button>
+            )}
             {postedSale && canSeeSales && (
               <Button
                 type="button"
