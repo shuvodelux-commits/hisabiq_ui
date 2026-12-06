@@ -13,6 +13,10 @@ on:
       - 'vendor/impeccable'
       - 'vendor/super-board'
       - '.github/workflows/ui-refine-install-check.yml'
+      - '.github/workflows/ui-refine-gemini.yml'
+      - 'scripts/ui-refine-gemini-verify.cjs'
+      - 'tests/superBoardSkillMapGemini.test.ts'
+      - 'docs/tooling/SUPER-BOARD-SKILL-MAP-GEMINI.md'
   workflow_dispatch:
 
 jobs:
@@ -111,3 +115,16 @@ jobs:
           sh .agents/skills/impeccable/scripts/impeccable engine-probe > "$RUNNER_TEMP/impeccable-engine.txt"
           grep -q '^impeccable-engine ' "$RUNNER_TEMP/impeccable-engine.txt"
           cat "$RUNNER_TEMP/impeccable-engine.txt"
+      - name: Verify Gemini Neon Skill Map & ui-refine-gemini tooling
+        shell: bash
+        env:
+          IMPECCABLE_HOME: ${{ runner.temp }}/impeccable-cache
+          SUPER_BOARD_HOST: gemini-neon
+        run: |
+          set -euo pipefail
+          node scripts/ui-refine-gemini-verify.cjs --self-test
+          bash .claude/bin/super-board-skill-map-check.sh
+          node --experimental-strip-types --test \
+            tests/superBuildNeonTooling.test.ts \
+            tests/mod001NativeBuilderTooling.test.ts \
+            tests/superBoardSkillMapGemini.test.ts
