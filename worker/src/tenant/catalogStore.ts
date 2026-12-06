@@ -684,7 +684,7 @@ export function removeCatalogEntryTx(
     // Count ALL referencing rows (including soft-deleted products) so FK constraints are never violated
     let refCount = 0;
     if (kind === 'units') {
-      refCount = ctx.sql
+      const prodUnitRefs = ctx.sql
         .exec<{ c: number }>(
           `SELECT COUNT(DISTINCT pid) AS c FROM (
              SELECT id AS pid FROM products WHERE base_unit_id = ? OR conversion_unit_id = ?
@@ -696,6 +696,10 @@ export function removeCatalogEntryTx(
           entryId,
         )
         .one().c;
+      const quotationUnitRefs = ctx.sql
+        .exec<{ c: number }>('SELECT COUNT(*) AS c FROM quotation_lines WHERE unit_id = ?', entryId)
+        .one().c;
+      refCount = prodUnitRefs + quotationUnitRefs;
     } else if (kind === 'brands') {
       refCount = ctx.sql
         .exec<{ c: number }>('SELECT COUNT(*) AS c FROM products WHERE brand_id = ?', entryId)

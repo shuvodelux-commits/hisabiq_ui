@@ -2580,6 +2580,7 @@ export function listSyncConflicts(
 const ALLOWED_SALE_PATCH_KEYS = new Set([
   'businessDate',
   'partyId',
+  'sourceQuotationId',
   'lines',
   'payments',
   'discountMinor',

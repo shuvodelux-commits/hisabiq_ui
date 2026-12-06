@@ -45,6 +45,7 @@ const MODULE_TABS: Array<{ id: 'ALL' | RecycleModule; label: string; bn: string 
 const KIND_LABELS: Record<RecycleEntityKind, { en: string; bn: string }> = {
   SALE_DRAFT: { en: 'Sale Draft', bn: 'বিক্রি খসড়া' },
   PURCHASE_DRAFT: { en: 'Purchase Draft', bn: 'ক্রয় খসড়া' },
+  QUOTATION: { en: 'Quotation Draft', bn: 'কোটেশন খসড়া' },
   PRODUCT: { en: 'Product', bn: 'পণ্য' },
   PARTY: { en: 'Party', bn: 'পার্টি' },
   EXPENSE_CATEGORY: { en: 'Expense Category', bn: 'খরচের ধরন' },
@@ -516,7 +517,7 @@ export function ConnectedRecycleBinWorkspace() {
                         </Button>
                         {entry.state === 'RESTORED' ? (
                           <Link
-                            to={MODULE_LINKS[entry.module]}
+                            to={entry.entityKind === 'QUOTATION' ? '/app/quotations' : MODULE_LINKS[entry.module]}
                             className="inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-teal-700 hover:bg-ink-50"
                           >
                             {text('Open', 'খুলুন')}

@@ -19,6 +19,7 @@ export const MAX_ACTIVE_PURCHASE_DRAFTS = 100;
 export const ELIGIBLE_RECYCLE_KINDS = [
   'SALE_DRAFT',
   'PURCHASE_DRAFT',
+  'QUOTATION',
   'PRODUCT',
   'PARTY',
   'EXPENSE_CATEGORY',
@@ -186,7 +187,7 @@ export function purgeExpiredRecycleBinTx(
   sql: SqlStorage,
   nowMs: number = Date.now(),
   actorId = 'SYSTEM_ALARM',
-): { expiredCount: number; purgedPurchaseDrafts: number } {
+): { expiredCount: number; purgedPurchaseDrafts: number; purgedQuotations: number } {
   const nowIso = new Date(nowMs).toISOString();
   const expiredRows = sql
     .exec<{ id: string; entity_kind: RecycleEntityKind; source_id: string }>(
@@ -217,7 +218,19 @@ export function purgeExpiredRecycleBinTx(
     sql.exec('DELETE FROM purchase_drafts WHERE id = ?', draft.id);
   }
 
-  if (expiredRows.length > 0 || expiredPurchaseDrafts.length > 0) {
+  const expiredQuotations = sql
+    .exec<{ id: string }>(
+      `SELECT id FROM quotations
+       WHERE deleted_at IS NOT NULL AND recoverable_until_epoch_ms IS NOT NULL AND recoverable_until_epoch_ms <= ?`,
+      nowMs,
+    )
+    .toArray();
+  for (const qt of expiredQuotations) {
+    sql.exec('DELETE FROM quotation_lines WHERE quotation_id = ?', qt.id);
+    sql.exec('DELETE FROM quotations WHERE id = ?', qt.id);
+  }
+
+  if (expiredRows.length > 0 || expiredPurchaseDrafts.length > 0 || expiredQuotations.length > 0) {
     writeRecycleAudit(
       sql,
       'recycle_bin.expired_purged',
@@ -226,6 +239,7 @@ export function purgeExpiredRecycleBinTx(
       {
         expiredCount: expiredRows.length,
         purgedPurchaseDrafts: expiredPurchaseDrafts.length,
+        purgedQuotations: expiredQuotations.length,
       },
       nowIso,
     );
@@ -234,6 +248,7 @@ export function purgeExpiredRecycleBinTx(
   return {
     expiredCount: expiredRows.length,
     purgedPurchaseDrafts: expiredPurchaseDrafts.length,
+    purgedQuotations: expiredQuotations.length,
   };
 }
 
@@ -327,6 +342,10 @@ function canViewPurchaseDraftRecycle(permissions: ReadonlySet<PermissionCode>): 
   return permissions.has('purchase.bill.view') && permissions.has('inventory.cost.view');
 }
 
+function canViewQuotationRecycle(permissions: ReadonlySet<PermissionCode>): boolean {
+  return permissions.has('sale.invoice.view');
+}
+
 function assertPartyIdentityWideManage(
   sql: SqlStorage,
   permissions: ReadonlySet<PermissionCode>,
@@ -385,6 +404,7 @@ export function listRecycleBinEntries(
   requirePerm(permissions, 'recovery.view');
   const nowMs = Date.now();
   const canSeePurchaseDrafts = canViewPurchaseDraftRecycle(permissions);
+  const canSeeQuotations = canViewQuotationRecycle(permissions);
 
   const stateFilter = (query.state ?? 'DELETED').toUpperCase();
   if (!['DELETED', 'RESTORED', 'PURGED', 'EXPIRED', 'ALL'].includes(stateFilter)) {
@@ -404,12 +424,16 @@ export function listRecycleBinEntries(
   }
   const limit = Math.min(Math.max(query.limit ?? 50, 1), 100);
 
-  const clauses: string[] = [];
+  const visClauses: string[] = [];
+  if (!canSeePurchaseDrafts) {
+    visClauses.push("entity_kind != 'PURCHASE_DRAFT'");
+  }
+  if (!canSeeQuotations) {
+    visClauses.push("entity_kind != 'QUOTATION'");
+  }
+  const clauses: string[] = [...visClauses];
   const params: unknown[] = [];
 
-  if (!canSeePurchaseDrafts) {
-    clauses.push("entity_kind != 'PURCHASE_DRAFT'");
-  }
   if (stateFilter === 'DELETED') {
     clauses.push("state = 'DELETED' AND expires_epoch_ms > ?");
     params.push(nowMs);
@@ -450,8 +474,8 @@ export function listRecycleBinEntries(
   const sliced = hasMore ? rows.slice(0, limit) : rows;
   const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
 
-  const visWhere = canSeePurchaseDrafts ? '' : "WHERE entity_kind != 'PURCHASE_DRAFT'";
-  const visAnd = canSeePurchaseDrafts ? '' : "AND entity_kind != 'PURCHASE_DRAFT'";
+  const visWhere = visClauses.length > 0 ? `WHERE ${visClauses.join(' AND ')}` : '';
+  const visAnd = visClauses.length > 0 ? `AND ${visClauses.join(' AND ')}` : '';
   const soonCutoff = nowMs + 7 * 86_400_000;
   const countRows = sql
     .exec<{ eff_state: RecycleState; cnt: number }>(
@@ -505,6 +529,9 @@ export function getRecycleBinEntry(
   }
   if (row.entity_kind === 'PURCHASE_DRAFT' && !canViewPurchaseDraftRecycle(permissions)) {
     throw new DomainError('FORBIDDEN', 'Purchase bill and inventory cost view permissions are required', 403);
+  }
+  if (row.entity_kind === 'QUOTATION' && !canViewQuotationRecycle(permissions)) {
+    throw new DomainError('FORBIDDEN', 'Sales invoice view permission is required', 403);
   }
   const mapped = mapRecycleRowWithEffectiveState(row, nowMs);
   return {
@@ -805,6 +832,71 @@ export function archiveEligibleEntityTx(
       });
       break;
     }
+
+    case 'QUOTATION': {
+      requirePerm(permissions, 'sale.invoice.create');
+      const quote = sql
+        .exec<{
+          id: string;
+          number: string;
+          customer_name: string;
+          business_date: string;
+          valid_until: string;
+          grand_total_minor: number;
+          status: string;
+          deleted_at: string | null;
+        }>(
+          'SELECT id, number, customer_name, business_date, valid_until, grand_total_minor, status, deleted_at FROM quotations WHERE id = ? LIMIT 1',
+          input.sourceId,
+        )
+        .toArray()[0];
+      if (!quote) throw new DomainError('NOT_FOUND', 'Quotation not found', 404);
+      if (quote.deleted_at !== null) {
+        throw new DomainError('ALREADY_ARCHIVED', 'Quotation is already in the recycle bin', 409);
+      }
+      if (quote.status !== 'DRAFT') {
+        throw new DomainError('INVALID_STATE', 'Only DRAFT quotations can move to the recycle bin', 409);
+      }
+      const itemCount = sql
+        .exec<{ c: number }>('SELECT COUNT(*) AS c FROM quotation_lines WHERE quotation_id = ?', quote.id)
+        .one().c;
+      const expiresEpochMs = Date.parse(nowIso) + RECYCLE_RETENTION_MS;
+      sql.exec(
+        `UPDATE quotations SET deleted_at = ?, recoverable_until_epoch_ms = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+        nowIso,
+        expiresEpochMs,
+        nowIso,
+        quote.id,
+      );
+      entry = recordRecycleEntryTx(sql, {
+        entityKind: 'QUOTATION',
+        module: 'SALES',
+        sourceId: quote.id,
+        label: quote.number,
+        summary: {
+          customerName: quote.customer_name,
+          itemCount,
+          grandTotalMinor: quote.grand_total_minor,
+          businessDate: quote.business_date,
+          validUntil: quote.valid_until,
+          reason,
+        },
+        snapshot: {
+          id: quote.id,
+          number: quote.number,
+          customerName: quote.customer_name,
+          businessDate: quote.business_date,
+          validUntil: quote.valid_until,
+          grandTotalMinor: quote.grand_total_minor,
+          itemCount,
+        },
+        actorId: actor.userId,
+        actorName: actor.displayName,
+        nowIso,
+        expiresEpochMs,
+      });
+      break;
+    }
   }
 
   writeRecycleAudit(
@@ -909,6 +1001,65 @@ export function restoreRecycleBinEntryTx(
          WHERE id = ?`,
         nowIso,
         row.source_id,
+      );
+      break;
+    }
+
+    case 'QUOTATION': {
+      requirePerm(permissions, 'sale.invoice.create');
+      const quote = sql
+        .exec<{ id: string; party_id: string | null; status: string; deleted_at: string | null }>(
+          'SELECT id, party_id, status, deleted_at FROM quotations WHERE id = ? LIMIT 1',
+          row.source_id,
+        )
+        .toArray()[0];
+      if (!quote) {
+        throw new DomainError('SOURCE_MISSING', 'Underlying quotation was permanently removed', 409);
+      }
+      if (quote.deleted_at === null) {
+        throw new DomainError('RESTORE_CONFLICT', 'Quotation is already active', 409);
+      }
+      if (quote.status !== 'DRAFT') {
+        throw new DomainError('INVALID_STATE', 'Only DRAFT quotations can be restored from Recycle Bin', 409);
+      }
+      if (quote.party_id) {
+        const party = sql
+          .exec<{ id: string; status: string }>(
+            `SELECT p.id, p.status
+             FROM parties p
+             JOIN party_roles pr ON pr.party_id = p.id
+             WHERE p.id = ? AND pr.role = 'CUSTOMER'
+             LIMIT 1`,
+            quote.party_id,
+          )
+          .toArray()[0];
+        if (!party || party.status !== 'ACTIVE') {
+          throw new DomainError('RESTORE_CONFLICT', 'The original customer is inactive or unavailable', 409);
+        }
+      }
+      const missingProduct = sql
+        .exec<{ product_id: string }>(
+          `SELECT ql.product_id
+           FROM quotation_lines ql
+           LEFT JOIN products p ON p.id = ql.product_id
+           WHERE ql.quotation_id = ? AND (p.id IS NULL OR p.deleted_at IS NOT NULL)
+           LIMIT 1`,
+          quote.id,
+        )
+        .toArray()[0];
+      if (missingProduct) {
+        throw new DomainError(
+          'RESTORE_CONFLICT',
+          'A source product on this quotation is unavailable; restore the product first',
+          409,
+        );
+      }
+      sql.exec(
+        `UPDATE quotations
+         SET deleted_at = NULL, recoverable_until_epoch_ms = NULL, version = version + 1, updated_at = ?
+         WHERE id = ?`,
+        nowIso,
+        quote.id,
       );
       break;
     }
@@ -1123,6 +1274,15 @@ export function purgeRecycleBinEntryTx(
     }
   } else if (row.entity_kind === 'SALE_DRAFT') {
     hardDeletedSource = true; // already deleted from sale_drafts when moved to recycle bin
+  } else if (row.entity_kind === 'QUOTATION') {
+    const existing = sql
+      .exec<{ id: string }>('SELECT id FROM quotations WHERE id = ? AND deleted_at IS NOT NULL LIMIT 1', row.source_id)
+      .toArray()[0];
+    if (existing) {
+      sql.exec('DELETE FROM quotation_lines WHERE quotation_id = ?', row.source_id);
+      sql.exec('DELETE FROM quotations WHERE id = ? AND deleted_at IS NOT NULL', row.source_id);
+      hardDeletedSource = true;
+    }
   } else if (row.entity_kind === 'EXPENSE_CATEGORY') {
     const refs = sql
       .exec<{ c: number }>('SELECT COUNT(*) AS c FROM expenses WHERE category_id = ?', row.source_id)
@@ -1134,6 +1294,7 @@ export function purgeRecycleBinEntryTx(
   } else if (row.entity_kind === 'PRODUCT') {
     const refCount =
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM sale_lines WHERE product_id = ?', row.source_id).one().c +
+      sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM quotation_lines WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM purchase_lines WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM stock_movements WHERE product_id = ?', row.source_id).one().c +
       sql.exec<{ c: number }>('SELECT COUNT(*) AS c FROM stock_lots WHERE product_id = ?', row.source_id).one().c +

@@ -170,6 +170,15 @@ export interface ServerGlobalSearch {
     totalMinor: number;
     status: string;
   }>;
+  quotations?: Array<{
+    id: string;
+    number: string;
+    customerName: string;
+    businessDate: string;
+    validUntil: string;
+    grandTotalMinor: number;
+    status: string;
+  }>;
 }
 
 export interface DaybookQuery {
@@ -193,7 +202,7 @@ export interface AuditLedgerQuery {
 
 export interface ConnectedSearchOption {
   id: string;
-  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense';
+  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense' | 'Quotation';
   kindBn: string;
   label: string;
   helper: string;
@@ -546,6 +555,25 @@ export function decodeGlobalSearchEnvelope(raw: unknown): { data: ServerGlobalSe
           status: asNonEmptyStr(e.status, `expenses[${idx}].status`),
         };
       }),
+      ...('quotations' in d
+        ? (() => {
+            if (!Array.isArray(d.quotations)) bad('search.quotations must be an array');
+            return {
+              quotations: d.quotations.map((item, idx) => {
+                const q = asObj(item, `search.quotations[${idx}]`);
+                return {
+                  id: asNonEmptyStr(q.id, `quotations[${idx}].id`),
+                  number: asNonEmptyStr(q.number, `quotations[${idx}].number`),
+                  customerName: asNonEmptyStr(q.customerName, `quotations[${idx}].customerName`),
+                  businessDate: asDateStr(q.businessDate, `quotations[${idx}].businessDate`),
+                  validUntil: asDateStr(q.validUntil, `quotations[${idx}].validUntil`),
+                  grandTotalMinor: asNonNegInt(q.grandTotalMinor, `quotations[${idx}].grandTotalMinor`),
+                  status: asNonEmptyStr(q.status, `quotations[${idx}].status`),
+                };
+              }),
+            };
+          })()
+        : {}),
     },
   };
 }
@@ -690,6 +718,17 @@ export function mapGlobalSearchToOptions(data: ServerGlobalSearch): ConnectedSea
       label: `${e.number} · ${e.title}`,
       helper: `${e.categoryName} · ${e.businessDate} · ${formatTaka(e.totalMinor)}`,
       path: `/app/expenses?q=${encodeURIComponent(e.number)}`,
+    });
+  }
+
+  for (const q of data.quotations ?? []) {
+    items.push({
+      id: q.id,
+      kind: 'Quotation',
+      kindBn: 'কোটেশন',
+      label: `${q.number} · ${q.customerName}`,
+      helper: `${q.businessDate} · ${formatTaka(q.grandTotalMinor)} · ${q.status}`,
+      path: `/app/quotations?quote=${encodeURIComponent(q.id)}`,
     });
   }
 
