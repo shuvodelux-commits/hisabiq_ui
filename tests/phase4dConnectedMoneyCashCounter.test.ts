@@ -62,7 +62,8 @@ test('Phase 4D moduleRegistry marks /app/finance, /app/counter, and /app/account
   assert.equal(resolveConnectedModule('/app/sales').status, 'live');
   assert.equal(resolveConnectedModule('/app/purchases').status, 'live');
   assert.equal(resolveConnectedModule('/app/expenses').status, 'live');
-  assert.equal(resolveConnectedModule('/app/quotations').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/quotations').status, 'live');
+  assert.equal(resolveConnectedModule('/app/vendors').status, 'pending');
 });
 
 test('Phase 4D permission helpers enforce strict RBAC visibility and action gating', () => {

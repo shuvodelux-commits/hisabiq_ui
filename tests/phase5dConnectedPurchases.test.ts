@@ -148,11 +148,12 @@ function makeServerPurchaseFixture(overrides: Record<string, unknown> = {}) {
   };
 }
 
-test('Phase 5D moduleRegistry activates /app/purchases, /app/purchases/new, and /app/expenses while keeping /app/quotations pending', () => {
+test('Phase 5D moduleRegistry activates /app/purchases, /app/purchases/new, /app/expenses, and /app/quotations while keeping /app/vendors pending', () => {
   assert.equal(resolveConnectedModule('/app/purchases').status, 'live');
   assert.equal(resolveConnectedModule('/app/purchases/new').status, 'live');
   assert.equal(resolveConnectedModule('/app/expenses').status, 'live');
-  assert.equal(resolveConnectedModule('/app/quotations').status, 'pending');
+  assert.equal(resolveConnectedModule('/app/quotations').status, 'live');
+  assert.equal(resolveConnectedModule('/app/vendors').status, 'pending');
 });
 
 test('Phase 5D RBAC predicates match Worker purchaseStore rules exactly', () => {

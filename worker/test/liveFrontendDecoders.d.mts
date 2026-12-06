@@ -329,4 +329,40 @@ export declare function decodeGlobalSearchEnvelope(raw: unknown): {
     }>;
   };
 };
+export declare function decodeQuotationList(raw: unknown): {
+  items: Array<Record<string, unknown> & { id: string; number: string; status: string; displayStatus: string }>;
+  nextCursor: string | null;
+  summary: {
+    totalCount: number;
+    openCount: number;
+    acceptedCount: number;
+    convertedCount: number;
+    quotedValueMinor: number;
+  };
+};
+export declare function decodeQuotationDetailEnvelope(raw: unknown): {
+  data: Record<string, unknown> & {
+    id: string;
+    number: string;
+    status: string;
+    displayStatus: string;
+    version: number;
+    lines: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeQuotationDeleteEnvelope(
+  raw: unknown,
+  expectedId?: string,
+): {
+  data: { deleted: true; id: string; recycleEntryId: string };
+};
+export declare function decodeQuotationConversionPreviewEnvelope(raw: unknown): {
+  data: {
+    quotation: Record<string, unknown> & { id: string; number: string; status: string };
+    partyStatus: 'ACTIVE' | 'INACTIVE' | 'MISSING' | 'WALK_IN';
+    canConvert: boolean;
+    warnings: Array<{ code: string; message: string; lineId?: string; productId?: string }>;
+    lines: Array<Record<string, unknown>>;
+  };
+};
 

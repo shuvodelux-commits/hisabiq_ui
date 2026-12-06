@@ -61,3 +61,9 @@ export {
   decodeAuditLedger,
   decodeGlobalSearchEnvelope,
 } from '../../src/integration/ops.ts';
+export {
+  decodeQuotationList,
+  decodeQuotationDetailEnvelope,
+  decodeQuotationDeleteEnvelope,
+  decodeQuotationConversionPreviewEnvelope,
+} from '../../src/integration/quotations.ts';

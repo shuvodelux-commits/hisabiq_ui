@@ -517,7 +517,11 @@ export function ConnectedRecycleBinWorkspace() {
                         </Button>
                         {entry.state === 'RESTORED' ? (
                           <Link
-                            to={entry.entityKind === 'QUOTATION' ? '/app/quotations' : MODULE_LINKS[entry.module]}
+                            to={
+                              entry.entityKind === 'QUOTATION'
+                                ? `/app/quotations?quote=${encodeURIComponent(entry.sourceId)}`
+                                : MODULE_LINKS[entry.module]
+                            }
                             className="inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-teal-700 hover:bg-ink-50"
                           >
                             {text('Open', 'খুলুন')}

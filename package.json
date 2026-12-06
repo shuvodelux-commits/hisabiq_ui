@@ -28,6 +28,7 @@
     "test:e2e:phase5c": "node scripts/phase5c-connected-pos-sales-e2e.cjs",
     "test:e2e:phase5d": "node scripts/phase5d-connected-purchases-e2e.cjs",
     "test:e2e:phase6b": "node scripts/phase6b-connected-expenses-ops-e2e.cjs",
+    "test:e2e:phase7a2": "node scripts/phase7a2-connected-quotations-e2e.cjs",
     "test:e2e:phase8a2": "node scripts/phase8a2-connected-saas-portal-e2e.cjs",
     "test:e2e:phase8b2": "node scripts/phase8b2-connected-backup-periods-security-e2e.cjs",
     "test:e2e:phase8c2": "node scripts/phase8c2-connected-recycle-offline-e2e.cjs",

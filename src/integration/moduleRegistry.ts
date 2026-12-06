@@ -23,7 +23,7 @@ const REGISTRY: Record<string, ConnectedModuleDescriptor> = {
   daybook: { id: 'daybook', label: 'Daybook', bn: 'ডে-বুক', status: 'live', targetPhase: 'Phase 6' },
   'audit-ledger': { id: 'audit-ledger', label: 'Audit Ledger', bn: 'অডিট লেজার', status: 'live', targetPhase: 'Phase 6' },
   search: { id: 'search', label: 'Global Search', bn: 'সবখানে খুঁজুন', status: 'live', targetPhase: 'Phase 6' },
-  quotations: { id: 'quotations', label: 'Quotations', bn: 'কোটেশন', status: 'pending', targetPhase: 'Phase 7' },
+  quotations: { id: 'quotations', label: 'Quotations', bn: 'কোটেশন', status: 'live', targetPhase: 'Phase 7A' },
   vendors: { id: 'vendors', label: 'Vendors', bn: 'ভেন্ডর', status: 'pending', targetPhase: 'Phase 7' },
   'vendors-v2': { id: 'vendors-v2', label: 'Vendors V2', bn: 'ভেন্ডর V2', status: 'pending', targetPhase: 'Phase 7' },
   warranty: { id: 'warranty', label: 'Warranty', bn: 'ওয়ারেন্টি', status: 'pending', targetPhase: 'Phase 7' },

@@ -177,6 +177,7 @@ export interface ValidatedQuotationBodyInput {
   partyId: string | null;
   customerName: string | null;
   customerPhone: string | null;
+  customerPhoneProvided: boolean;
   businessDate: string | null;
   validUntil: string | null;
   discountMinor: number;
@@ -306,6 +307,7 @@ function validateCommonQuotationBody(
     partyId,
     customerName,
     customerPhone,
+    customerPhoneProvided: Object.prototype.hasOwnProperty.call(obj, 'customerPhone'),
     businessDate,
     validUntil,
     discountMinor,

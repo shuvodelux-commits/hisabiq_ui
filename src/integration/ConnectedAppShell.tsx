@@ -33,6 +33,9 @@ const ConnectedPosWorkspace = lazy(() =>
 const ConnectedSalesWorkspace = lazy(() =>
   import('./ConnectedSalesWorkspace.tsx').then((m) => ({ default: m.ConnectedSalesWorkspace })),
 );
+const ConnectedQuotationsWorkspace = lazy(() =>
+  import('./ConnectedQuotationsWorkspace.tsx').then((m) => ({ default: m.ConnectedQuotationsWorkspace })),
+);
 const ConnectedPurchasesWorkspace = lazy(() =>
   import('./ConnectedPurchasesWorkspace.tsx').then((m) => ({ default: m.ConnectedPurchasesWorkspace })),
 );
@@ -170,6 +173,8 @@ function ConnectedShellFrame() {
                 <ConnectedPosWorkspace />
               ) : moduleInfo.id === 'sales' ? (
                 <ConnectedSalesWorkspace />
+              ) : moduleInfo.id === 'quotations' ? (
+                <ConnectedQuotationsWorkspace />
               ) : moduleInfo.id === 'purchases' ? (
                 pathname === '/app/purchases/new' || pathname === '/app/purchases/new/' ? (
                   <ConnectedPurchaseEditorWorkspace />

@@ -948,6 +948,28 @@ export function ConnectedSalesWorkspace() {
             <p className="py-8 text-center text-[13px] text-ink-500">{text('Loading…', 'লোড হচ্ছে…')}</p>
           ) : (
             <div className="space-y-4">
+              {detail.sourceQuotationId && detail.sourceQuotationNumber && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs text-teal-900 dark:border-teal-800/60 dark:bg-teal-950/30 dark:text-teal-200">
+                  <span>
+                    {text('Converted from Quotation:', 'উৎস কোটেশন:')}{' '}
+                    <strong>{detail.sourceQuotationNumber}</strong>
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-sales-detail-source-quotation={detail.sourceQuotationId}
+                    onClick={() => {
+                      const qid = detail.sourceQuotationId;
+                      setDetailOpen(false);
+                      if (qid) navigate(`/app/quotations?quote=${encodeURIComponent(qid)}`);
+                    }}
+                  >
+                    {text('Open Quotation', 'কোটেশন খুলুন')}
+                  </Button>
+                </div>
+              )}
+
               <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 text-[13px] sm:grid-cols-3">
                 <div>
                   <span className="text-xs text-ink-500">{text('Grand Total', 'সর্বমোট')}</span>
@@ -1082,6 +1104,17 @@ export function ConnectedSalesWorkspace() {
                 : ''}
             </DialogDescription>
           </DialogHeader>
+          {detail?.sourceQuotationNumber && (
+            <p
+              data-sales-void-quotation-note=""
+              className="rounded-lg border border-amber-300 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              {text(
+                `Note: Linked quotation ${detail.sourceQuotationNumber} will remain Converted. Use Duplicate in Quotations to create a new estimate.`,
+                `দ্রষ্টব্য: যুক্ত কোটেশন ${detail.sourceQuotationNumber} রূপান্তরিত অবস্থায় থাকবে। নতুন কোটেশন করতে কপি ব্যবহার করুন।`,
+              )}
+            </p>
+          )}
           <div className="space-y-2 py-2">
             <label htmlFor="sales-void-reason" className="text-xs font-medium text-ink-600">
               {text('Reason (required)', 'কারণ (আবশ্যক)')}
