@@ -147,13 +147,21 @@ function WarrantyActions({
       label={`${wl('Actions for')} ${item.id}`}
       width={230}
       trigger={({ toggle, open }) => (
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-action-menu-trigger=""
+          data-erp-row-action-btn=""
+          title={`${wl('Actions for')} ${item.id}`}
           onClick={(event) => { event.stopPropagation(); toggle(); }}
           aria-expanded={open}
           aria-label={`${wl('Actions for')} ${item.id}`}
-          className="rounded-md p-1.5 text-ink-400 hover:bg-ink-50 hover:text-ink">
-          <MoreHorizontal className="size-4" />
-        </button>
+          className={`size-9 shrink-0 rounded-md text-ink-500 transition-colors hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${
+            open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''
+          }`}>
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        </Button>
       )}>
       {(close) => (
         <ActionMenuList onClick={(event) => event.stopPropagation()}>
@@ -917,7 +925,7 @@ export function Warranty() {
               <TableHead className="h-9 text-xs">{wl("Expected")}</TableHead>
               <TableHead className="h-9 text-xs">{wl("Temporary")}</TableHead>
               <TableHead className="h-9 text-xs">{wl("Status")}</TableHead>
-              <TableHead className="h-9 pr-4 text-right text-xs">{wl("Action")}</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 bg-card pr-3 text-right text-xs">{wl("Action")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -961,7 +969,7 @@ export function Warranty() {
                   ) : <span className="text-helper">—</span>}
                 </TableCell>
                 <TableCell className="py-2"><WarrantyBadge status={item.status} /></TableCell>
-                <TableCell className="py-2 pr-4 text-right">
+                <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 bg-card py-1.5 pr-3 text-right">
                   <WarrantyActions
                     item={item}
                     onView={() => setDetail(item)}

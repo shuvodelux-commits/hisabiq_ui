@@ -957,7 +957,7 @@ export function ConnectedOfflineWorkspace() {
                 <TableHead>{text('Status', 'অবস্থা')}</TableHead>
                 <TableHead>{text('Snapshot / Block', 'স্ন্যাপশট / ব্লক')}</TableHead>
                 <TableHead>{text('Last Seen', 'শেষ সক্রিয়')}</TableHead>
-                <TableHead className="text-right">{text('Actions', 'কাজ')}</TableHead>
+                <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Actions', 'কাজ')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1001,8 +1001,8 @@ export function ConnectedOfflineWorkspace() {
                         <div>{formatTs(dev.lastSeenAt || dev.registeredAt)}</div>
                         <p data-table-helper="">{dev.approvedByName ? `${text('Approved by', 'অনুমোদন')} ${dev.approvedByName}` : '—'}</p>
                       </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex flex-wrap justify-end gap-1.5">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
+                        <div className="inline-flex flex-nowrap justify-end gap-1.5 whitespace-nowrap">
                           {canManageDevices && (dev.status === 'REGISTERED' || dev.status === 'PENDING_APPROVAL') && !status?.activeDeviceId && (
                             <Button
                               type="button"

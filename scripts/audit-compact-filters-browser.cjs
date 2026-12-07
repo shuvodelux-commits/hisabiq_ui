@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const { expect } = require('playwright/test');
 
 async function main() {
-  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || undefined, args: ['--no-sandbox'] });
   const origin = process.env.AUDIT_FILTER_URL || 'http://127.0.0.1:4311';
   try {
     for (const width of [320,390,768,820,1024,1440]) for (const theme of ['light','dark']) {

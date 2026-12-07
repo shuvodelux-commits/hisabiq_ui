@@ -402,7 +402,7 @@ export function ConnectedCatalogSettingsTab({
               {kind === 'units' && <TableHead className="h-9 text-xs">{text('Symbol', 'প্রতীক')}</TableHead>}
               {kind === 'categories' && <TableHead className="h-9 text-xs">{text('Parent', 'মূল')}</TableHead>}
               <TableHead className="h-9 text-right text-xs">{text('Products', 'পণ্য')}</TableHead>
-              {canManageKind && <TableHead className="h-9 text-right text-xs">{text('Actions', 'কাজ')}</TableHead>}
+              {canManageKind && <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 bg-card pr-3 text-right text-xs">{text('Actions', 'কাজ')}</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -434,7 +434,7 @@ export function ConnectedCatalogSettingsTab({
                     )}
                     <TableCell className="py-2 text-right text-ink-600">{count}</TableCell>
                     {canManageKind && (
-                      <TableCell className="py-2 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card py-2 pr-3 text-right">
                         <div className="inline-flex items-center justify-end gap-1">
                           <Button
                             type="button"

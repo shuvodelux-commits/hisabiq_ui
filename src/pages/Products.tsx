@@ -169,9 +169,14 @@ function ProductActions({
           variant="ghost"
           size="icon"
           onClick={toggle}
+          data-action-menu-trigger=""
+          data-erp-row-action-btn=""
+          title={`${pl('Actions for')} ${product.name}`}
           aria-expanded={open}
           aria-label={`${pl('Actions for')} ${product.name}`}
-          className="text-ink-500 hover:bg-ink-50 hover:text-ink">
+          className={`text-ink-500 hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${
+            open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''
+          }`}>
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </Button>
       )}>
@@ -576,7 +581,7 @@ export function Products() {
               {visibleColumns.purchase && <TableHead className="h-9 text-right text-xs">{pl('Purchase')}</TableHead>}
               {visibleColumns.selling && <TableHead className="h-9 text-right text-xs">{pl('Selling')}</TableHead>}
               {visibleColumns.status && <TableHead className="h-9 text-xs">{pl('Status')}</TableHead>}
-              <TableHead data-products-actions-heading="" className="sticky right-0 z-10 h-9 min-w-[80px] border-l border-border bg-card pr-2 text-right text-xs">{pl('Actions')}</TableHead>
+              <TableHead data-products-actions-heading="" data-erp-action-col="" className="sticky right-0 z-10 h-9 min-w-[80px] bg-card pr-2 text-right text-xs">{pl('Actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -643,7 +648,7 @@ export function Products() {
                   <TableCell className="py-2">
                     <StatusBadge tone={statusMeta[s].tone} dot>{pl(statusMeta[s].label)}</StatusBadge>
                   </TableCell>}
-                  <TableCell data-products-actions-cell="" className="sticky right-0 z-10 border-l border-border bg-card py-1.5 pr-2 text-right">
+                  <TableCell data-products-actions-cell="" data-erp-action-col="" className="sticky right-0 z-10 bg-card py-1.5 pr-2 text-right">
                     <ProductActions
                       product={p}
                       onView={() => setDetailsProduct(p)}

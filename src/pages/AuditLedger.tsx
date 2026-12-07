@@ -261,7 +261,7 @@ export function AuditLedger() {
                 <TableHead className="hidden h-9 text-xs md:table-cell">{text('Posted by','যিনি লিখেছেন')}</TableHead>
                 <TableHead className="hidden h-9 text-xs md:table-cell">{text('Last changed by','শেষ সংশোধনকারী')}</TableHead>
                 <TableHead className="hidden h-9 text-xs md:table-cell">{text('Status','অবস্থা')}</TableHead>
-                <TableHead className="sticky right-0 z-10 h-9 w-[44px] min-w-[44px] border-l border-border bg-card px-1 text-right text-[11px] md:w-auto md:min-w-0 md:pr-2 md:text-xs">{text('Action','কাজ')}</TableHead>
+                <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-[44px] min-w-[44px] bg-card px-1 text-right text-[11px] md:w-auto md:min-w-0 md:pr-2 md:text-xs">{text('Action','কাজ')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -293,12 +293,12 @@ export function AuditLedger() {
                     <TableCell className="hidden py-2 md:table-cell"><p className="font-medium text-ink">{source.postedBy}</p><p data-table-helper="" className="text-[10.5px] text-ink-400">{source.createdAt.slice(11, 16)}</p></TableCell>
                     <TableCell className="hidden py-2 text-ink-500 md:table-cell">{lastChange?.user || '—'}</TableCell>
                     <TableCell className="hidden py-2 md:table-cell"><StatusBadge tone={source.status === 'Posted' ? 'success' : 'neutral'} dot>{text(source.status,source.status==='Posted'?'লেখা হয়েছে':'মুছে ফেলা')}</StatusBadge></TableCell>
-                    <TableCell className="sticky right-0 z-10 w-[44px] min-w-[44px] border-l border-border bg-card px-1 py-1.5 text-right md:w-auto md:min-w-0 md:pr-2">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-[44px] min-w-[44px] bg-card px-1 py-1.5 text-right md:w-auto md:min-w-0 md:pr-2">
                       <FloatingPanel
                         label={'Audit actions for ' + source.reference}
                         width={190}
-                        trigger={({ toggle }) => (
-                          <Button type="button" variant="ghost" size="icon" onClick={toggle} className="size-9 text-ink-500 hover:bg-ink-50 hover:text-ink" aria-label={'Actions for ' + source.reference}>
+                        trigger={({ toggle, open }) => (
+                          <Button type="button" variant="ghost" size="icon" onClick={toggle} data-action-menu-trigger="" data-erp-row-action-btn="" title={'Actions for ' + source.reference} aria-expanded={open} className={`size-9 text-ink-500 hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''}`} aria-label={'Actions for ' + source.reference}>
                             <MoreHorizontal className="size-4" aria-hidden="true" />
                           </Button>
                         )}>

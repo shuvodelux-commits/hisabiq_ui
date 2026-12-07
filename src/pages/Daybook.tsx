@@ -190,7 +190,7 @@ export function Daybook() {
                 <TableHead className="hidden h-9 lg:table-cell text-right text-xs">{text('Money Out','টাকা গেছে')}</TableHead>
                 <TableHead className="hidden h-9 lg:table-cell text-xs">{text('Posted by','যিনি লিখেছেন')}</TableHead>
                 <TableHead className="hidden h-9 lg:table-cell text-xs">{text('Status','অবস্থা')}</TableHead>
-                <TableHead className="sticky right-0 z-10 h-9 w-[44px] bg-card px-1 text-right text-xs lg:w-auto lg:pr-4">
+                <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-[44px] bg-card px-1 text-right text-xs lg:w-auto lg:pr-4">
                   <span className="sr-only lg:not-sr-only">{text('Action','কাজ')}</span>
                 </TableHead>
               </TableRow>
@@ -216,7 +216,7 @@ export function Daybook() {
                   <TableCell className="hidden lg:table-cell py-2 text-right font-medium text-ink">{transaction.moneyOut ? taka(transaction.moneyOut) : '—'}</TableCell>
                   <TableCell className="hidden lg:table-cell py-2"><p className="font-medium text-ink">{transaction.postedBy}</p><p data-table-helper="" className="text-[10.5px] text-ink-400">{transaction.createdAt.slice(11, 16)}</p></TableCell>
                   <TableCell className="hidden lg:table-cell py-2"><StatusBadge tone={statusTone(transaction.status)} dot>{text(transaction.status,transaction.status==='Posted'?'লেখা হয়েছে':transaction.status==='Draft'?'খসড়া':transaction.status==='Deleted'?'মুছে ফেলা':'উল্টো হিসাব')}</StatusBadge></TableCell>
-                  <TableCell data-daybook-action-cell="" className="sticky right-0 z-10 w-[44px] bg-card px-1 py-1 text-right lg:w-auto lg:py-2 lg:pr-4">
+                  <TableCell data-erp-action-col="" data-daybook-action-cell="" className="sticky right-0 z-10 w-[44px] bg-card px-1 py-1 text-right lg:w-auto lg:py-2 lg:pr-4">
                     <div className="flex justify-end">
                     <DaybookActions
                       transaction={transaction}

@@ -20,6 +20,7 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { AppSelect } from '../components/AppSelect';
 import { StatusBadge } from '../components/StatusBadge';
+import { TableScrollRegion } from '../components/Table';
 import {
   Dialog,
   DialogContent,
@@ -1390,7 +1391,7 @@ export function ConnectedPurchasesWorkspace() {
                 {text('No purchase bills match the current filters.', 'কোনো ক্রয় বিল পাওয়া যায়নি।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <TableScrollRegion scrollRegionLabel={text('Purchase bills', 'ক্রয় বিল')}>
                 <table data-erp-table="" className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-border bg-surface-subtle/60 text-[12px] font-medium text-ink-500">
@@ -1401,7 +1402,9 @@ export function ConnectedPurchasesWorkspace() {
                       {canSeeCosts && <th className="px-3 py-2.5 text-right">{text('Total', 'মোট')}</th>}
                       {canSeeCosts && <th className="px-3 py-2.5 text-right">{text('Due', 'বকেয়া')}</th>}
                       <th className="px-3 py-2.5">{text('Status', 'অবস্থা')}</th>
-                      <th className="px-3 py-2.5 text-right">{text('Action', 'অ্যাকশন')}</th>
+                      <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
+                        {text('Action', 'অ্যাকশন')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border text-[13px]">
@@ -1409,7 +1412,7 @@ export function ConnectedPurchasesWorkspace() {
                       <tr
                         key={row.id}
                         data-purchase-row={row.number}
-                        className="hover:bg-surface-hover/50 transition-colors"
+                        className="transition-colors"
                       >
                         <td className="px-3 py-2.5">
                           <div className="font-medium text-ink">{row.number}</div>
@@ -1444,12 +1447,12 @@ export function ConnectedPurchasesWorkspace() {
                             {row.status}
                           </StatusBadge>
                         </td>
-                        <td className="px-3 py-2.5 text-right">
+                        <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="gap-1"
+                            className="gap-1 whitespace-nowrap"
                             data-purchase-view={row.number}
                             onClick={() => void openPurchaseDetail(row.id)}
                           >
@@ -1461,7 +1464,7 @@ export function ConnectedPurchasesWorkspace() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScrollRegion>
             )}
 
             {billsNextCursor && (
@@ -1551,7 +1554,7 @@ export function ConnectedPurchasesWorkspace() {
                   : text('Recycle bin is empty.', 'রিসাইকেল বিন খালি আছে।')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <TableScrollRegion scrollRegionLabel={text('Purchase drafts', 'ক্রয় ড্রাফট')}>
                 <table data-erp-table="" className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-border bg-surface-subtle/60 text-[12px] font-medium text-ink-500">
@@ -1560,7 +1563,11 @@ export function ConnectedPurchasesWorkspace() {
                       <th className="px-3 py-2.5">{text('Items', 'আইটেম')}</th>
                       <th className="px-3 py-2.5 text-right">{text('Estimated Total', 'আনুমানিক মোট')}</th>
                       <th className="px-3 py-2.5">{text('Version / Date', 'ভার্সন / তারিখ')}</th>
-                      {canEditDrafts && <th className="px-3 py-2.5 text-right">{text('Actions', 'অ্যাকশন')}</th>}
+                      {canEditDrafts && (
+                        <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
+                          {text('Actions', 'অ্যাকশন')}
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border text-[13px]">
@@ -1587,8 +1594,8 @@ export function ConnectedPurchasesWorkspace() {
                           </div>
                         </td>
                         {canEditDrafts && (
-                          <td className="px-3 py-2.5 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
+                            <div className="inline-flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                               {draftStateView === 'active' ? (
                                 <>
                                   <Button
@@ -1632,7 +1639,7 @@ export function ConnectedPurchasesWorkspace() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScrollRegion>
             )}
           </div>
         </div>
@@ -1675,7 +1682,7 @@ export function ConnectedPurchasesWorkspace() {
                 )}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <TableScrollRegion scrollRegionLabel={text('Purchase returns', 'ক্রয় ফেরত')}>
                 <table data-erp-table="" className="w-full border-collapse text-left">
                   <thead>
                     <tr className="border-b border-border bg-surface-subtle/60 text-[12px] font-medium text-ink-500">
@@ -1685,7 +1692,9 @@ export function ConnectedPurchasesWorkspace() {
                       <th className="px-3 py-2.5">{text('Reason', 'কারণ')}</th>
                       <th className="px-3 py-2.5 text-right">{text('Return Value', 'ফেরত মূল্য')}</th>
                       <th className="px-3 py-2.5 text-right">{text('Refund / Credit', 'রিফান্ড / সমন্বয়')}</th>
-                      <th className="px-3 py-2.5 text-right">{text('Action', 'অ্যাকশন')}</th>
+                      <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
+                        {text('Action', 'অ্যাকশন')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border text-[13px]">
@@ -1711,11 +1720,12 @@ export function ConnectedPurchasesWorkspace() {
                             {text('Credit', 'ক্রেডিট')}: {formatTaka(ret.creditMinor)}
                           </div>
                         </td>
-                        <td className="px-3 py-2.5 text-right">
+                        <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="whitespace-nowrap"
                             onClick={() => setSelectedReturnDetail(ret)}
                           >
                             {text('Details', 'বিস্তারিত')}
@@ -1725,7 +1735,7 @@ export function ConnectedPurchasesWorkspace() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScrollRegion>
             )}
 
             {returnsNextCursor && (

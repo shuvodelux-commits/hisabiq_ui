@@ -1591,7 +1591,7 @@ export function ConnectedQuotationsWorkspace() {
                   <TableHead className="text-right">{ql('Items')}</TableHead>
                   <TableHead className="text-right">{ql('Total')}</TableHead>
                   <TableHead>{ql('Status')}</TableHead>
-                  <TableHead className="text-right">{ql('Actions')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{ql('Actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1632,25 +1632,30 @@ export function ConnectedQuotationsWorkspace() {
                         {statusLabel(q.displayStatus)}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
+                      <div className="inline-flex flex-nowrap items-center justify-end gap-1">
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="gap-1 whitespace-nowrap"
+                          aria-label={ql('View')}
+                          title={ql('View')}
                           data-quotation-view={q.id}
                           onClick={() => void openDetail(q.id)}
                         >
                           <FileText className="size-3.5" aria-hidden="true" />
-                          {ql('View')}
+                          <span className="hidden sm:inline">{ql('View')}</span>
                         </Button>
                         {canManage && (
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="shrink-0"
                             disabled={detailBusy}
                             aria-label={`${ql('Duplicate')} ${q.number}`}
+                            title={`${ql('Duplicate')} ${q.number}`}
                             data-quotation-row-duplicate={q.id}
                             onClick={() => void handleDuplicate(q.id)}
                           >
