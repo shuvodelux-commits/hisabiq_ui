@@ -3763,6 +3763,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedWarrantyWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedWarrantyWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedWorkspaceGate.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -5352,6 +5360,7 @@
       "src/components/accounts/StatementsView.tsx",
       "src/components/accounts/TrialBalanceView.tsx",
       "src/components/reports/BusinessReview.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/AuditTable.tsx",
       "src/pages/Accounts.tsx",
       "src/pages/AuditLedger.tsx",
@@ -5452,6 +5461,7 @@
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/PlanUsageTab.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
       "src/pages/Expenses.tsx",
@@ -5613,6 +5623,7 @@
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/billing/VerifyPaymentDialog.tsx",
       "src/magic-saas/components/saas/packages/BuilderBits.tsx",
       "src/magic-saas/components/saas/tenant/SignalsPanel.tsx",
@@ -6091,6 +6102,7 @@
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/magic-saas/components/saas/ops/TicketThread.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
@@ -6198,6 +6210,7 @@
     ],
     "PackageCheck": [
       "src/components/pos/StockShortageDialog.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/pages/Warranty.tsx"
     ],
     "PackageIcon": [
@@ -6343,6 +6356,7 @@
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
       "src/magic-saas/components/saas/tenant/SupportTab.tsx",
       "src/magic-saas/pages/saas/PackagesOffers.tsx",
@@ -6409,6 +6423,7 @@
       "src/components/reports/ReportDetails.tsx",
       "src/components/vendor/VendorTabs.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/AuditTable.tsx",
       "src/pages/AuditLedger.tsx",
       "src/pages/Daybook.tsx",
@@ -6472,6 +6487,7 @@
       "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedSecurityWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/pages/Finance.tsx",
       "src/pages/Reports.tsx",
@@ -6498,6 +6514,7 @@
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/pages/saas/SmsAdmin.tsx",
       "src/pages/Expenses.tsx",
       "src/pages/Finance.tsx",
@@ -6572,6 +6589,7 @@
       "src/integration/ConnectedQuotationsWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/GlobalSearch.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
       "src/pages/Expenses.tsx",
@@ -6605,6 +6623,7 @@
       "src/components/parties/PartyDetail.tsx",
       "src/components/parties/PartyDetailResponsive.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/Announcements.tsx",
       "src/pages/Quotations.tsx",
       "src/pages/Warranty.tsx"
@@ -6640,8 +6659,10 @@
       "src/integration/ConnectedAuditLedgerWorkspace.tsx",
       "src/integration/ConnectedDashboardWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
+      "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedSecurityWorkspace.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/CheckoutDialog.tsx",
       "src/magic-saas/pages/saas/Payments.tsx",
       "src/magic-saas/pages/saas/revenue/Invoices.tsx",
@@ -6823,6 +6844,7 @@
     ],
     "UserRound": [
       "src/components/pos/CustomerPicker.tsx",
+      "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/pages/Sales.tsx",
       "src/pages/Warranty.tsx",
       "src/settings/SettingsDirectory.tsx"

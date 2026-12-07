@@ -65,6 +65,7 @@ import {
   type PurchaseLandedCostCategory,
   type PurchaseLandedCostMethod,
 } from './purchase-writes.ts';
+import { findDuplicateSerials, parseSerialBatchText } from './warranty.ts';
 
 const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,6 +99,8 @@ interface PurchaseCartLine {
   unitPriceText: string;
   tracksExpiry: boolean;
   expiryDate: string;
+  tracksSerial: boolean;
+  serialText: string;
 }
 
 interface InlineLandedCostRow {
@@ -474,6 +477,8 @@ export function ConnectedPurchaseEditorWorkspace() {
               unitPriceText: typeof rawLine.unitPriceText === 'string' ? rawLine.unitPriceText : '0',
               tracksExpiry: Boolean(rawLine.tracksExpiry),
               expiryDate: typeof rawLine.expiryDate === 'string' ? rawLine.expiryDate : '',
+              tracksSerial: Boolean(rawLine.tracksSerial),
+              serialText: typeof rawLine.serialText === 'string' ? rawLine.serialText : '',
             });
           }
           setLines(restoredLines);
@@ -611,6 +616,8 @@ export function ConnectedPurchaseEditorWorkspace() {
             unitPriceText: formatMinorToTakaInput(defaultPriceMinor),
             tracksExpiry: product.tracksExpiry,
             expiryDate: '',
+            tracksSerial: product.tracksSerial,
+            serialText: '',
           },
         ];
       });
@@ -791,6 +798,8 @@ export function ConnectedPurchaseEditorWorkspace() {
         unitPriceText: l.unitPriceText,
         tracksExpiry: l.tracksExpiry,
         expiryDate: l.expiryDate,
+        tracksSerial: l.tracksSerial,
+        serialText: l.serialText,
       }));
       const cleanLanded = landedCosts.map((lc) => ({
         key: lc.key,
@@ -964,6 +973,7 @@ export function ConnectedPurchaseEditorWorkspace() {
       purchaseUnitId?: string | null;
       unitPriceMinor: number;
       expiryDate?: string | null;
+      serials?: string[];
     }> = [];
     let itemsTotalCheck = 0;
 
@@ -998,6 +1008,51 @@ export function ConnectedPurchaseEditorWorkspace() {
         );
         return;
       }
+      const serials = l.serialText.trim() ? parseSerialBatchText(l.serialText) : [];
+      if (serials.length > 0) {
+        if (!l.tracksSerial) {
+          setSubmitError(
+            textRef.current(
+              `"${l.productName}" does not track serial numbers.`,
+              `"${l.productName}" সিরিয়াল ট্র্যাক করে না।`,
+            ),
+          );
+          return;
+        }
+        const dups = findDuplicateSerials(serials);
+        if (dups.length > 0) {
+          setSubmitError(
+            textRef.current(
+              `Duplicate serial "${dups[0]}" on "${l.productName}".`,
+              `"${l.productName}"-এ ডুপ্লিকেট সিরিয়াল "${dups[0]}" রয়েছে।`,
+            ),
+          );
+          return;
+        }
+        const isConv = Boolean(l.conversionUnitId) && l.selectedUnitId === l.conversionUnitId && Boolean(l.conversionFactorMilli);
+        const baseQtyMilli = isConv && l.conversionFactorMilli
+          ? roundHalfUpDiv(BigInt(qtyMilli) * BigInt(l.conversionFactorMilli), 1000n)
+          : qtyMilli;
+        if (baseQtyMilli % 1000 !== 0) {
+          setSubmitError(
+            textRef.current(
+              `Serial-tracked item "${l.productName}" requires a whole-integer base quantity when entering serials.`,
+              `সিরিয়াল যুক্ত পণ্য "${l.productName}"-এর পূর্ণসংখ্যা বেস পরিমাণ দিন।`,
+            ),
+          );
+          return;
+        }
+        const maxCount = Math.floor(baseQtyMilli / 1000);
+        if (serials.length > maxCount) {
+          setSubmitError(
+            textRef.current(
+              `Entered ${serials.length} serial(s) for "${l.productName}" exceeds purchased qty (${maxCount}).`,
+              `"${l.productName}"-এ ${serials.length}টি সিরিয়াল দেওয়া হয়েছে, যা ক্রয়কৃত পরিমাণ (${maxCount})-এর বেশি।`,
+            ),
+          );
+          return;
+        }
+      }
       itemsTotalCheck += computePurchaseLineTotalMinor(qtyMilli, unitPriceMinor);
       wireLines.push({
         productId: l.productId,
@@ -1005,6 +1060,7 @@ export function ConnectedPurchaseEditorWorkspace() {
         purchaseUnitId: l.selectedUnitId && l.selectedUnitId !== l.baseUnitId ? l.selectedUnitId : undefined,
         unitPriceMinor,
         expiryDate: l.expiryDate || undefined,
+        ...(serials.length > 0 ? { serials } : {}),
       });
     }
 
@@ -1626,11 +1682,37 @@ export function ConnectedPurchaseEditorWorkspace() {
                       return (
                         <tr key={line.key} data-purchase-cart-row={idx}>
                           <td className="py-2 pr-2 text-ink-500">{idx + 1}</td>
-                          <td className="min-w-[140px] py-2 pr-2">
+                          <td className="min-w-[170px] py-2 pr-2">
                             <div className="font-medium text-ink">{line.productName}</div>
                             {isConversionUnit && (
                               <div data-table-helper="" className="text-[11px] text-teal-700">
                                 = {formatQtyMilli(baseQtyPreview)} {line.baseUnitName}
+                              </div>
+                            )}
+                            {line.tracksSerial && (
+                              <div className="mt-1.5 space-y-0.5">
+                                <Input
+                                  aria-label={text(
+                                    `Serial numbers for ${line.productName}`,
+                                    `${line.productName}-এর সিরিয়াল নম্বর`,
+                                  )}
+                                  data-purchase-line-serials={idx}
+                                  value={line.serialText}
+                                  placeholder={text('SN1, SN2 (optional now)', 'সিরিয়াল (কমা দিয়ে)')}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setLines((prev) =>
+                                      prev.map((item) => (item.key === line.key ? { ...item, serialText: val } : item)),
+                                    );
+                                    setSubmitError(null);
+                                    rotateOperationIds();
+                                  }}
+                                />
+                                <div data-table-helper="" className="text-[11px] text-ink-500">
+                                  {text('Serials:', 'সিরিয়াল:')}{' '}
+                                  {line.serialText.trim() ? parseSerialBatchText(line.serialText).length : 0} /{' '}
+                                  {Math.max(0, Math.floor(baseQtyPreview / 1000))}
+                                </div>
                               </div>
                             )}
                           </td>

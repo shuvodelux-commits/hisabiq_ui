@@ -5,11 +5,17 @@ import type { WorkerEnv } from '../src/env.ts';
 import { TENANT_MIGRATIONS } from '../src/tenant/migrations.ts';
 import type { TenantDO } from '../src/tenant/TenantDO.ts';
 import {
+  decodeAvailableSerialsEnvelope,
   decodeGlobalSearchEnvelope,
   decodePurchase,
+  decodePurchaseSerialProgressEnvelope,
+  decodeRecordPurchaseSerialsEnvelope,
   decodeReturnablePurchase,
   decodeReturnableSale,
   decodeSalesInvoiceDetail,
+  decodeWarrantyClaimDetailEnvelope,
+  decodeWarrantyClaimList,
+  decodeWarrantyLookupEnvelope,
 } from './liveFrontendDecoders.mjs';
 
 const workerEnv = env as unknown as WorkerEnv;
@@ -3490,23 +3496,45 @@ describe('Phase 7C-1 (MOD-013): Warranty Claims, Loaners, Permanent Replacement 
     expect(recOverDeficit.status).toBe(409);
     expect(recOverDeficit.json.error.code).toBe('SERIAL_COUNT_EXCEEDS_LINE_QTY');
 
-    expect(
-      (
-        await apiJson(
-          'POST',
-          '/api/v1/serials',
-          fx.token,
-          { purchaseLineId: defPurLineId, serials: ['DEF-1'] },
-          { 'Idempotency-Key': generateUlid() },
-        )
-      ).status,
-    ).toBe(201);
-    const defProg2 = await apiJson<{
-      data: { lines: Array<{ qty: number; recorded: number; remaining: number }> };
-    }>('GET', `/api/v1/serials/progress/${defPur.id}`, fx.token);
-    expect(defProg2.json.data.lines[0].qty).toBe(1);
-    expect(defProg2.json.data.lines[0].recorded).toBe(1);
-    expect(defProg2.json.data.lines[0].remaining).toBe(0);
+    const recDefOk = await apiJson(
+      'POST',
+      '/api/v1/serials',
+      fx.token,
+      { purchaseLineId: defPurLineId, serials: ['DEF-1'] },
+      { 'Idempotency-Key': generateUlid() },
+    );
+    expect(recDefOk.status).toBe(201);
+    const decodedRecDef = decodeRecordPurchaseSerialsEnvelope(recDefOk.json).data;
+    expect(decodedRecDef.recorded).toBe(1);
+    expect(decodedRecDef.remaining).toBe(0);
+
+    const defProg2 = await apiJson('GET', `/api/v1/serials/progress/${defPur.id}`, fx.token);
+    expect(defProg2.status).toBe(200);
+    const decodedProg2 = decodePurchaseSerialProgressEnvelope(defProg2.json).data;
+    expect(decodedProg2.lines[0].qty).toBe(1);
+    expect(decodedProg2.lines[0].recorded).toBe(1);
+    expect(decodedProg2.lines[0].remaining).toBe(0);
+
+    const availLive = await apiJson('GET', `/api/v1/serials/available/${cleanProdId}`, fx.token);
+    expect(availLive.status).toBe(200);
+    expect(decodeAvailableSerialsEnvelope(availLive.json).data.items.map((i) => i.serialNo)).toEqual(['DEF-1']);
+
+    const lookupLive = await apiJson(
+      'GET',
+      `/api/v1/warranty-claims/lookup?invoiceNumber=${encodeURIComponent(saleLot.number)}`,
+      fx.token,
+    );
+    expect(lookupLive.status).toBe(200);
+    expect(decodeWarrantyLookupEnvelope(lookupLive.json).data.serialMatches.length).toBeGreaterThanOrEqual(0);
+
+    const listLive = await apiJson('GET', '/api/v1/warranty-claims?limit=20', fx.token);
+    expect(listLive.status).toBe(200);
+    const decodedList = decodeWarrantyClaimList(listLive.json);
+    expect(decodedList.items.length).toBeGreaterThanOrEqual(1);
+
+    const detailLive = await apiJson('GET', `/api/v1/warranty-claims/${wLot2.id}`, fx.token);
+    expect(detailLive.status).toBe(200);
+    expect(decodeWarrantyClaimDetailEnvelope(detailLive.json).data.id).toBe(wLot2.id);
 
     await assertTrialBalanceBalanced(fx.tenantId);
   });

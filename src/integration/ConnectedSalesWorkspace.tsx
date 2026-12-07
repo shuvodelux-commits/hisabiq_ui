@@ -10,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '../components/PageHeader';
@@ -65,6 +66,7 @@ import {
   voidConnectedSale,
   wireMoneyAccountCode as wireAccountCode,
 } from './sales-writes.ts';
+import { canViewWarranty } from './warranty.ts';
 
 type SalesTab = 'invoices' | 'returns';
 const EMPTY_PERMISSIONS: readonly string[] = [];
@@ -183,6 +185,7 @@ export function ConnectedSalesWorkspace() {
   const [returnableLoading, setReturnableLoading] = useState(false);
   const [returnable, setReturnable] = useState<ReturnableSale | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, string>>({});
+  const [returnSerialMap, setReturnSerialMap] = useState<Record<string, string[]>>({});
   const [returnReason, setReturnReason] = useState<SalesReturnReason>('DAMAGED');
   const [returnNote, setReturnNote] = useState('');
   const [returnDate, setReturnDate] = useState(() => businessToday());
@@ -223,6 +226,7 @@ export function ConnectedSalesWorkspace() {
     setReturnable(null);
     setReturnableLoading(false);
     setReturnQtyMap({});
+    setReturnSerialMap({});
     setReturnError(null);
     setReturnBusy(false);
     setReturnDialogOpen(false);
@@ -414,6 +418,8 @@ export function ConnectedSalesWorkspace() {
     setReturnableLoading(true);
     setReturnable(null);
     setReturnError(null);
+    setReturnQtyMap({});
+    setReturnSerialMap({});
     setReturnReason('DAMAGED');
     setReturnNote('');
     setReturnDate(businessToday());
@@ -444,12 +450,12 @@ export function ConnectedSalesWorkspace() {
   const returnSummary = useMemo(() => {
     if (!returnable) {
       return {
-        selectedLines: [] as Array<{ saleLineId: string; qty: number }>,
+        selectedLines: [] as Array<{ saleLineId: string; qty: number; serialUnitIds?: string[] }>,
         valueMinor: 0,
         invalidLineName: null as string | null,
       };
     }
-    const selectedLines: Array<{ saleLineId: string; qty: number }> = [];
+    const selectedLines: Array<{ saleLineId: string; qty: number; serialUnitIds?: string[] }> = [];
     let valueMinor = 0;
     let invalidLineName: string | null = null;
     for (const line of returnable.lines) {
@@ -461,7 +467,12 @@ export function ConnectedSalesWorkspace() {
         continue;
       }
       if (parsed > 0) {
-        selectedLines.push({ saleLineId: line.saleLineId, qty: parsed });
+        const selectedSerialIds = returnSerialMap[line.saleLineId] ?? [];
+        selectedLines.push({
+          saleLineId: line.saleLineId,
+          qty: parsed,
+          ...(selectedSerialIds.length > 0 ? { serialUnitIds: selectedSerialIds } : {}),
+        });
         const remainingVal = Math.max(0, line.netAmountMinor - line.valueReturnedMinor);
         const lineVal =
           parsed >= line.qtyReturnable
@@ -471,7 +482,7 @@ export function ConnectedSalesWorkspace() {
       }
     }
     return { selectedLines, valueMinor, invalidLineName };
-  }, [returnable, returnQtyMap]);
+  }, [returnable, returnQtyMap, returnSerialMap]);
 
   const parsedRefundMinor = useMemo(() => {
     if (returnable?.isWalkIn) return returnSummary.valueMinor;
@@ -520,6 +531,18 @@ export function ConnectedSalesWorkspace() {
           ),
         );
         return;
+      }
+      if (src && src.tracksSerial && src.serials.length > 0) {
+        const selectedCount = sel.serialUnitIds?.length ?? 0;
+        if (sel.qty % 1000 !== 0 || selectedCount !== Math.floor(sel.qty / 1000)) {
+          setReturnError(
+            text(
+              `Select the exact serial number(s) to return for ${src.productName}.`,
+              `${src.productName} ফেরত দিতে সঠিক সিরিয়াল নম্বর নির্বাচন করুন।`,
+            ),
+          );
+          return;
+        }
       }
     }
     const refMinor = returnable.isWalkIn ? returnSummary.valueMinor : parseTakaInputToMinor(refundText);
@@ -1008,19 +1031,29 @@ export function ConnectedSalesWorkspace() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {detail.lines.map((line) => (
-                      <TableRow key={line.id}>
-                        <TableCell>
-                          <div className="font-medium text-ink">{line.displayName ?? line.productName}</div>
-                          <div data-table-helper="" className="text-ink-500">{line.unitName}</div>
-                        </TableCell>
-                        <TableCell className="text-right">{formatQtyMilli(line.qty)}</TableCell>
-                        <TableCell className="text-right">{formatMinorBdt(line.unitPriceMinor)}</TableCell>
-                        <TableCell className="text-right font-medium text-ink">
-                          {formatMinorBdt(line.netAmountMinor)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {detail.lines.map((line) => {
+                      const serialNos = line.allocations
+                        .map((a) => a.serialNo)
+                        .filter((s): s is string => Boolean(s));
+                      return (
+                        <TableRow key={line.id}>
+                          <TableCell>
+                            <div className="font-medium text-ink">{line.displayName ?? line.productName}</div>
+                            <div data-table-helper="" className="text-ink-500">{line.unitName}</div>
+                            {serialNos.length > 0 && (
+                              <div data-table-helper="" className="text-ink-500">
+                                {text('SN:', 'সিরিয়াল:')} {serialNos.join(', ')}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">{formatQtyMilli(line.qty)}</TableCell>
+                          <TableCell className="text-right">{formatMinorBdt(line.unitPriceMinor)}</TableCell>
+                          <TableCell className="text-right font-medium text-ink">
+                            {formatMinorBdt(line.netAmountMinor)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
@@ -1064,6 +1097,23 @@ export function ConnectedSalesWorkspace() {
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                   {text('Create Return', 'রিটার্ন তৈরি করুন')}
+                </Button>
+              )}
+              {detail && detail.status === 'POSTED' && canViewWarranty(permissions) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  data-sales-open-warranty=""
+                  onClick={() => {
+                    const num = detail.number;
+                    setDetailOpen(false);
+                    navigate(`/app/warranty?invoice=${encodeURIComponent(num)}`);
+                  }}
+                >
+                  <ShieldCheck className="size-3.5" aria-hidden="true" />
+                  {text('Warranty Claim', 'ওয়ারেন্টি ক্লেইম')}
                 </Button>
               )}
               {detail && detail.status === 'POSTED' && canSell && (
@@ -1206,50 +1256,108 @@ export function ConnectedSalesWorkspace() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {returnable.lines.map((line) => (
-                      <TableRow key={line.saleLineId}>
-                        <TableCell>
-                          <div className="font-medium text-ink">{line.productName}</div>
-                          <div data-table-helper="" className="text-ink-500">
-                            {formatQtyMilli(line.qtySold)} {line.unitName} · {formatMinorBdt(line.unitPriceMinor)}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <span>{formatQtyMilli(line.qtyReturnable)}</span>
-                            {line.returnable && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  resetReturnOpId();
-                                  setReturnQtyMap((prev) => ({
-                                    ...prev,
-                                    [line.saleLineId]: formatQtyMilli(line.qtyReturnable),
-                                  }));
-                                }}
-                              >
-                                {text('Max', 'সব')}
-                              </Button>
+                    {returnable.lines.map((line) => {
+                      const hasSerials = line.tracksSerial && line.serials.length > 0;
+                      const selectedSerialIds = returnSerialMap[line.saleLineId] ?? [];
+                      const maxSerialSelectable = Math.min(
+                        line.serials.length,
+                        Math.floor(line.qtyReturnable / 1000),
+                      );
+                      return (
+                        <TableRow key={line.saleLineId}>
+                          <TableCell>
+                            <div className="font-medium text-ink">{line.productName}</div>
+                            <div data-table-helper="" className="text-ink-500">
+                              {formatQtyMilli(line.qtySold)} {line.unitName} · {formatMinorBdt(line.unitPriceMinor)}
+                            </div>
+                            {hasSerials && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {line.serials.map((unit) => {
+                                  const isSelected = selectedSerialIds.includes(unit.id);
+                                  return (
+                                    <Button
+                                      key={unit.id}
+                                      type="button"
+                                      size="sm"
+                                      variant={isSelected ? 'default' : 'outline'}
+                                      data-sales-return-serial={unit.id}
+                                      disabled={!isSelected && (!line.returnable || selectedSerialIds.length >= maxSerialSelectable)}
+                                      onClick={() => {
+                                        resetReturnOpId();
+                                        setReturnError(null);
+                                        const nextIds = isSelected
+                                          ? selectedSerialIds.filter((id) => id !== unit.id)
+                                          : [...selectedSerialIds, unit.id];
+                                        setReturnSerialMap((prev) => ({
+                                          ...prev,
+                                          [line.saleLineId]: nextIds,
+                                        }));
+                                        setReturnQtyMap((prev) => ({
+                                          ...prev,
+                                          [line.saleLineId]: String(nextIds.length),
+                                        }));
+                                      }}
+                                    >
+                                      {unit.serialNo}
+                                    </Button>
+                                  );
+                                })}
+                              </div>
                             )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Input
-                            aria-label={`${line.productName} return qty`}
-                            value={returnQtyMap[line.saleLineId] ?? '0'}
-                            disabled={!line.returnable}
-                            inputMode="decimal"
-                            data-return-line-qty={line.saleLineId}
-                            onChange={(e) => {
-                              resetReturnOpId();
-                              setReturnQtyMap((prev) => ({ ...prev, [line.saleLineId]: e.target.value }));
-                            }}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <span>{formatQtyMilli(line.qtyReturnable)}</span>
+                              {line.returnable && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    resetReturnOpId();
+                                    setReturnError(null);
+                                    if (hasSerials) {
+                                      const maxIds = line.serials
+                                        .slice(0, maxSerialSelectable)
+                                        .map((s) => s.id);
+                                      setReturnSerialMap((prev) => ({
+                                        ...prev,
+                                        [line.saleLineId]: maxIds,
+                                      }));
+                                      setReturnQtyMap((prev) => ({
+                                        ...prev,
+                                        [line.saleLineId]: String(maxIds.length),
+                                      }));
+                                    } else {
+                                      setReturnQtyMap((prev) => ({
+                                        ...prev,
+                                        [line.saleLineId]: formatQtyMilli(line.qtyReturnable),
+                                      }));
+                                    }
+                                  }}
+                                >
+                                  {text('Max', 'সব')}
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              aria-label={`${line.productName} return qty`}
+                              value={returnQtyMap[line.saleLineId] ?? '0'}
+                              disabled={!line.returnable}
+                              readOnly={hasSerials}
+                              inputMode="decimal"
+                              data-return-line-qty={line.saleLineId}
+                              onChange={(e) => {
+                                resetReturnOpId();
+                                setReturnQtyMap((prev) => ({ ...prev, [line.saleLineId]: e.target.value }));
+                              }}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>

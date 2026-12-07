@@ -67,3 +67,11 @@ export {
   decodeQuotationDeleteEnvelope,
   decodeQuotationConversionPreviewEnvelope,
 } from '../../src/integration/quotations.ts';
+export {
+  decodeRecordPurchaseSerialsEnvelope,
+  decodePurchaseSerialProgressEnvelope,
+  decodeAvailableSerialsEnvelope,
+  decodeWarrantyLookupEnvelope,
+  decodeWarrantyClaimList,
+  decodeWarrantyClaimDetailEnvelope,
+} from '../../src/integration/warranty.ts';
