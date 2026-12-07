@@ -200,6 +200,7 @@ export interface PostSaleLineInput {
   unitPriceMinor: number;
   lineDiscountMinor?: number;
   displayName?: string | null;
+  serialUnitIds?: string[];
 }
 
 export interface PostSalePaymentInput {
@@ -229,6 +230,7 @@ export interface VoidSaleInput {
 export interface PostSalesReturnLineInput {
   saleLineId: string;
   qty: number;
+  serialUnitIds?: string[];
 }
 
 export interface PostSalesReturnInput {
@@ -357,6 +359,7 @@ export async function postConnectedSale(
   if (!Array.isArray(input.lines) || input.lines.length < 1 || input.lines.length > 200) {
     protocol('Sale requires 1..200 lines');
   }
+  const seenSaleSerials = new Set<string>();
   const lines = input.lines.map((line) => {
     if (!isUlid(line.productId)) protocol('Invalid sale line productId');
     if (!isSafeInt(line.qtyMilli, 1, MAX_QTY_MILLI)) protocol('Invalid sale line qtyMilli');
@@ -366,6 +369,21 @@ export async function postConnectedSale(
     if (line.unitId !== undefined && line.unitId !== null && !isUlid(line.unitId)) {
       protocol('Invalid sale line unitId');
     }
+    let cleanSerialUnitIds: string[] | undefined;
+    if (line.serialUnitIds !== undefined) {
+      if (!Array.isArray(line.serialUnitIds) || line.serialUnitIds.length > 200) {
+        protocol('Sale line serialUnitIds must contain at most 200 IDs');
+      }
+      const nextIds: string[] = [];
+      for (const sid of line.serialUnitIds) {
+        if (!isUlid(sid) || seenSaleSerials.has(sid)) {
+          protocol('Invalid or duplicate serialUnitId in sale');
+        }
+        seenSaleSerials.add(sid);
+        nextIds.push(sid);
+      }
+      if (nextIds.length > 0) cleanSerialUnitIds = nextIds;
+    }
     const trimmedDisplayName = typeof line.displayName === 'string' ? line.displayName.trim() : '';
     return {
       productId: line.productId,
@@ -374,6 +392,7 @@ export async function postConnectedSale(
       unitPriceMinor: line.unitPriceMinor,
       ...(lineDiscountMinor > 0 ? { lineDiscountMinor } : {}),
       ...(trimmedDisplayName ? { displayName: trimmedDisplayName } : {}),
+      ...(cleanSerialUnitIds ? { serialUnitIds: cleanSerialUnitIds } : {}),
     };
   });
 
@@ -487,11 +506,31 @@ export async function postConnectedSalesReturn(
     protocol('Sales return requires 1..200 lines');
   }
   const seen = new Set<string>();
+  const seenReturnSerials = new Set<string>();
   const lines = input.lines.map((l) => {
     if (!isUlid(l.saleLineId) || seen.has(l.saleLineId)) protocol('Invalid or duplicate saleLineId');
     seen.add(l.saleLineId);
     if (!isSafeInt(l.qty, 1, MAX_QTY_MILLI)) protocol('Invalid return line qty');
-    return { saleLineId: l.saleLineId, qty: l.qty };
+    let cleanSerialUnitIds: string[] | undefined;
+    if (l.serialUnitIds !== undefined) {
+      if (!Array.isArray(l.serialUnitIds) || l.serialUnitIds.length > 200) {
+        protocol('Sales return line serialUnitIds must contain at most 200 IDs');
+      }
+      const nextIds: string[] = [];
+      for (const sid of l.serialUnitIds) {
+        if (!isUlid(sid) || seenReturnSerials.has(sid)) {
+          protocol('Invalid or duplicate serialUnitId in sales return');
+        }
+        seenReturnSerials.add(sid);
+        nextIds.push(sid);
+      }
+      if (nextIds.length > 0) cleanSerialUnitIds = nextIds;
+    }
+    return {
+      saleLineId: l.saleLineId,
+      qty: l.qty,
+      ...(cleanSerialUnitIds ? { serialUnitIds: cleanSerialUnitIds } : {}),
+    };
   });
 
   const body: Record<string, unknown> = {

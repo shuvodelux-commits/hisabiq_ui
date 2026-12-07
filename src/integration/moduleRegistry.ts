@@ -26,7 +26,7 @@ const REGISTRY: Record<string, ConnectedModuleDescriptor> = {
   quotations: { id: 'quotations', label: 'Quotations', bn: 'কোটেশন', status: 'live', targetPhase: 'Phase 7A' },
   vendors: { id: 'vendors', label: 'Vendors', bn: 'ভেন্ডর', status: 'pending', targetPhase: 'Phase 7' },
   'vendors-v2': { id: 'vendors-v2', label: 'Vendors V2', bn: 'ভেন্ডর V2', status: 'pending', targetPhase: 'Phase 7' },
-  warranty: { id: 'warranty', label: 'Warranty', bn: 'ওয়ারেন্টি', status: 'pending', targetPhase: 'Phase 7' },
+  warranty: { id: 'warranty', label: 'Warranty', bn: 'ওয়ারেন্টি', status: 'live', targetPhase: 'Phase 7C' },
   reconciliation: { id: 'reconciliation', label: 'Reconciliation', bn: 'রিকনসিলিয়েশন', status: 'pending', targetPhase: 'Phase 7' },
   'online-sales': { id: 'online-sales', label: 'Online Sales & COD', bn: 'অনলাইন বিক্রি', status: 'pending', targetPhase: 'Phase 7' },
   notifications: { id: 'notifications', label: 'Notifications', bn: 'নোটিফিকেশন', status: 'pending', targetPhase: 'Phase 7' },

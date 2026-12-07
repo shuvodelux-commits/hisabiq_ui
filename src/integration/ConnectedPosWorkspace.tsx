@@ -88,6 +88,11 @@ import {
   readQuotationConversionPreview,
   type ServerQuotationConversionPreview,
 } from './quotations.ts';
+import {
+  canViewAvailableSerials,
+  readAvailableProductSerials,
+  type ServerSerialUnit,
+} from './warranty.ts';
 
 const EMPTY_PERMISSIONS: readonly string[] = [];
 const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
@@ -107,6 +112,9 @@ interface PosCartLine {
   discountText: string;
   lineDiscountMinor: number;
   sellableOwnedQty: number;
+  tracksSerial: boolean;
+  serialUnitIds: string[];
+  serialLabels: Record<string, string>;
   quotedUnitPriceMinor?: number;
   currentUnitPriceMinor?: number | null;
   priceChanged?: boolean;
@@ -236,6 +244,8 @@ export function ConnectedPosWorkspace() {
   // Catalog & lookup state
   const [searchQuery, setSearchQuery] = useState('');
   const [products, setProducts] = useState<ServerPosProduct[]>([]);
+  const productsRef = useRef(products);
+  productsRef.current = products;
   const [negativePolicy, setNegativePolicy] = useState<ServerNegativeStockPolicy>('BLOCK');
   const [productsLoading, setProductsLoading] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -290,6 +300,15 @@ export function ConnectedPosWorkspace() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [postedSale, setPostedSale] = useState<ServerSaleDetail | null>(null);
+
+  // Serial picker dialog state
+  const [serialPickerLineKey, setSerialPickerLineKey] = useState<string | null>(null);
+  const [serialPickerSearch, setSerialPickerSearch] = useState('');
+  const [serialPickerItems, setSerialPickerItems] = useState<ServerSerialUnit[]>([]);
+  const [serialPickerLoading, setSerialPickerLoading] = useState(false);
+  const [serialPickerError, setSerialPickerError] = useState<string | null>(null);
+  const serialPickerGenRef = useRef(0);
+  const serialPickerAbortRef = useRef<AbortController | null>(null);
 
   const activeMoneyAccounts = useMemo(
     () => accounts.filter((a) => a.status === 'ACTIVE' && a.type !== 'LOAN'),
@@ -394,9 +413,33 @@ export function ConnectedPosWorkspace() {
     setActiveDraftVersion(null);
     setSubmitError(null);
     setPostedSale(null);
+    serialPickerAbortRef.current?.abort();
+    serialPickerGenRef.current += 1;
+    setSerialPickerLineKey(null);
+    setSerialPickerSearch('');
+    setSerialPickerItems([]);
+    setSerialPickerLoading(false);
+    setSerialPickerError(null);
     resetSaleOpId();
     draftOpIdRef.current = generateOperationId();
   }, [identityKey, resetSaleOpId]);
+
+  useEffect(() => {
+    if (products.length === 0) return;
+    const productTrackMap = new Map(products.map((p) => [p.id, p.tracksSerial]));
+    setLines((prev) => {
+      let changed = false;
+      const next = prev.map((line) => {
+        const shouldTrack = productTrackMap.get(line.productId);
+        if (shouldTrack && !line.tracksSerial) {
+          changed = true;
+          return { ...line, tracksSerial: true };
+        }
+        return line;
+      });
+      return changed ? next : prev;
+    });
+  }, [products]);
 
   const stripQuotationParam = useCallback(() => {
     if (!searchParams.has('quotation')) return;
@@ -485,6 +528,9 @@ export function ConnectedPosWorkspace() {
               unitFallback: mapped.unitFallback,
               roundingDeltaMinor: mapped.roundingDeltaMinor,
               discountClamped: mapped.discountClamped,
+              tracksSerial: productsRef.current.find((p) => p.id === mapped.productId)?.tracksSerial ?? false,
+              serialUnitIds: [],
+              serialLabels: {},
               fromQuotation: true,
               blockedReason: mapped.blockedReason,
             };
@@ -664,6 +710,7 @@ export function ConnectedPosWorkspace() {
               qtyMilli: nextQty,
               qtyText: formatQtyMilli(nextQty),
               sellableOwnedQty: product.sellableOwnedQty,
+              tracksSerial: line.tracksSerial || product.tracksSerial,
             };
           });
         }
@@ -683,6 +730,9 @@ export function ConnectedPosWorkspace() {
             discountText: '',
             lineDiscountMinor: 0,
             sellableOwnedQty: product.sellableOwnedQty,
+            tracksSerial: product.tracksSerial,
+            serialUnitIds: [],
+            serialLabels: {},
           },
         ];
       });
@@ -877,8 +927,118 @@ export function ConnectedPosWorkspace() {
     setActiveDraftId(null);
     setActiveDraftVersion(null);
     setSubmitError(null);
+    serialPickerAbortRef.current?.abort();
+    serialPickerGenRef.current += 1;
+    setSerialPickerLineKey(null);
+    setSerialPickerSearch('');
+    setSerialPickerItems([]);
+    setSerialPickerLoading(false);
+    setSerialPickerError(null);
     resetSaleOpId();
   }, [resetSaleOpId, stripQuotationParam]);
+
+  const canSeeAvailableSerials = canViewAvailableSerials(permissions);
+
+  const openSerialPicker = useCallback((lineKey: string) => {
+    setSerialPickerLineKey(lineKey);
+    setSerialPickerSearch('');
+    setSerialPickerItems([]);
+    setSerialPickerError(null);
+  }, []);
+
+  const togglePickerSerial = useCallback(
+    (lineKey: string, unit: ServerSerialUnit, requiredCount: number) => {
+      resetSaleOpId();
+      setSubmitError(null);
+      setLines((prev) =>
+        prev.map((line) => {
+          if (line.lineKey !== lineKey) return line;
+          const exists = line.serialUnitIds.includes(unit.id);
+          if (exists) {
+            const nextIds = line.serialUnitIds.filter((id) => id !== unit.id);
+            const nextLabels = { ...line.serialLabels };
+            delete nextLabels[unit.id];
+            return { ...line, serialUnitIds: nextIds, serialLabels: nextLabels };
+          }
+          if (line.serialUnitIds.length >= requiredCount) {
+            return line;
+          }
+          return {
+            ...line,
+            serialUnitIds: [...line.serialUnitIds, unit.id],
+            serialLabels: { ...line.serialLabels, [unit.id]: unit.serialNo },
+          };
+        }),
+      );
+    },
+    [resetSaleOpId],
+  );
+
+  const serialPickerTargetLine = useMemo(
+    () => (serialPickerLineKey ? lines.find((l) => l.lineKey === serialPickerLineKey) ?? null : null),
+    [serialPickerLineKey, lines],
+  );
+  const serialPickerProductId = serialPickerTargetLine?.productId ?? null;
+
+  useEffect(() => {
+    if (!serialPickerLineKey || !serialPickerProductId || !isAuth || !canPos) {
+      serialPickerAbortRef.current?.abort();
+      setSerialPickerLoading(false);
+      return;
+    }
+    if (!canSeeAvailableSerials) {
+      setSerialPickerItems([]);
+      setSerialPickerLoading(false);
+      setSerialPickerError(
+        textRef.current(
+          'Your role does not have permission to list available serial numbers.',
+          'উপলব্ধ সিরিয়াল নম্বর দেখার অনুমতি আপনার ভূমিকার নেই।',
+        ),
+      );
+      return;
+    }
+    const controller = new AbortController();
+    serialPickerAbortRef.current?.abort();
+    serialPickerAbortRef.current = controller;
+    const expectedId = identityRef.current;
+    const gen = ++serialPickerGenRef.current;
+    setSerialPickerLoading(true);
+    setSerialPickerError(null);
+
+    const timer = window.setTimeout(() => {
+      readAvailableProductSerials(
+        tokenRef.current,
+        serialPickerProductId,
+        { ...(serialPickerSearch.trim() ? { search: serialPickerSearch.trim() } : {}), limit: 200 },
+        controller.signal,
+      )
+        .then((res) => {
+          if (identityRef.current !== expectedId || serialPickerGenRef.current !== gen || controller.signal.aborted) {
+            return;
+          }
+          setSerialPickerItems(res.items);
+        })
+        .catch((err: unknown) => {
+          if (identityRef.current !== expectedId || serialPickerGenRef.current !== gen || controller.signal.aborted) {
+            return;
+          }
+          setSerialPickerItems([]);
+          setSerialPickerError(
+            errorMessage(err, textRef.current('Failed to load available serials', 'সিরিয়াল নম্বর লোড করা যায়নি')),
+          );
+        })
+        .finally(() => {
+          if (identityRef.current === expectedId && serialPickerGenRef.current === gen && !controller.signal.aborted) {
+            setSerialPickerLoading(false);
+          }
+        });
+    }, 80);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [identityKey, serialPickerLineKey, serialPickerProductId, serialPickerSearch, isAuth, canPos, canSeeAvailableSerials]);
 
   const validateCartLinesAndDiscounts = ():
     | { error: string }
@@ -1090,6 +1250,9 @@ export function ConnectedPosWorkspace() {
               lineDiscountMinor: disc,
               discountText: disc > 0 ? formatMinorToTakaInput(disc) : '',
               sellableOwnedQty: typeof r.sellableOwnedQty === 'number' ? r.sellableOwnedQty : 0,
+              tracksSerial: products.find((p) => p.id === r.productId)?.tracksSerial ?? false,
+              serialUnitIds: [],
+              serialLabels: {},
             });
           }
         }
@@ -1274,6 +1437,47 @@ export function ConnectedPosWorkspace() {
           ? overpaymentMode
           : 'CHANGE';
 
+    const usedSerialIdsAcrossLines = new Set<string>();
+    const hasSerializedLines = validated.parsedLines.some(
+      (x) => x.line.tracksSerial || x.line.serialUnitIds.length > 0,
+    );
+    for (const x of validated.parsedLines) {
+      if (!x.line.tracksSerial && x.line.serialUnitIds.length === 0) continue;
+      const factorMilli = BigInt(x.line.unitFactorMilli ?? 1000);
+      const totalSubMilli = BigInt(x.qtyMilli) * factorMilli;
+      if (totalSubMilli % 1_000_000n !== 0n) {
+        setSubmitError(
+          text(
+            `Serial-tracked item "${x.line.productName}" requires a whole base unit quantity.`,
+            `সিরিয়াল-ট্র্যাকড পণ্য "${x.line.productName}"-এর পরিমাণ পূর্ণ সংখ্যা হতে হবে।`,
+          ),
+        );
+        return;
+      }
+      const expectedSerialCount = Number(totalSubMilli / 1_000_000n);
+      if (x.line.serialUnitIds.length !== expectedSerialCount) {
+        setSubmitError(
+          text(
+            `Select ${expectedSerialCount} serial number(s) for "${x.line.productName}" (${x.line.serialUnitIds.length}/${expectedSerialCount} selected).`,
+            `"${x.line.productName}"-এর জন্য ${expectedSerialCount}টি সিরিয়াল নম্বর নির্বাচন করুন।`,
+          ),
+        );
+        return;
+      }
+      for (const sid of x.line.serialUnitIds) {
+        if (usedSerialIdsAcrossLines.has(sid)) {
+          setSubmitError(
+            text(
+              'Each serial unit can only be used once in the same sale.',
+              'একই সিরিয়াল নম্বর একই বিক্রিতে একবারের বেশি ব্যবহার করা যাবে না।',
+            ),
+          );
+          return;
+        }
+        usedSerialIdsAcrossLines.add(sid);
+      }
+    }
+
     const expectedId = identityRef.current;
     const saleBody = {
       partyId: selectedPartyId || null,
@@ -1292,6 +1496,7 @@ export function ConnectedPosWorkspace() {
         unitPriceMinor: x.unitPriceMinor,
         lineDiscountMinor: x.lineDiscountMinor,
         ...(x.line.displayName ? { displayName: x.line.displayName } : {}),
+        ...(x.line.serialUnitIds.length > 0 ? { serialUnitIds: x.line.serialUnitIds } : {}),
       })),
       payments: validatedPayments,
     };
@@ -1339,6 +1544,15 @@ export function ConnectedPosWorkspace() {
 
     setSubmitting(true);
     try {
+      if (!isOnline && hasSerializedLines) {
+        const offlineSerialMsg = text(
+          'Serial-tracked products require an online connection to verify and allocate serial numbers.',
+          'সিরিয়াল-ট্র্যাকড পণ্য বিক্রির জন্য অনলাইন সংযোগ প্রয়োজন।',
+        );
+        setSubmitError(offlineSerialMsg);
+        toast.error(offlineSerialMsg);
+        return;
+      }
       if (!isOnline && sourceQuotation) {
         const offlineQuoteMsg = text(
           'Converting a quotation requires an online connection to lock the quotation atomically. Reconnect or detach the quotation to sell offline.',
@@ -1362,7 +1576,14 @@ export function ConnectedPosWorkspace() {
       void cash?.refresh();
     } catch (err) {
       if (identityRef.current !== expectedId) return;
-      if (err instanceof ApiError && err.kind === 'network' && offlineSnapshotReady && canOfflinePush && !sourceQuotation) {
+      if (
+        err instanceof ApiError &&
+        err.kind === 'network' &&
+        offlineSnapshotReady &&
+        canOfflinePush &&
+        !sourceQuotation &&
+        !hasSerializedLines
+      ) {
         await queueInIndexedDb(true);
         return;
       }
@@ -2037,6 +2258,27 @@ export function ConnectedPosWorkspace() {
                                 ) : null}
                               </div>
                             )}
+                            {line.tracksSerial && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  data-pos-pick-serials={line.productId}
+                                  onClick={() => openSerialPicker(line.lineKey)}
+                                >
+                                  {text(
+                                    `Select Serials (${line.serialUnitIds.length}/${Math.max(0, Math.floor(lineBaseQtyMilli / 1000))})`,
+                                    `সিরিয়াল বাছুন (${line.serialUnitIds.length}/${Math.max(0, Math.floor(lineBaseQtyMilli / 1000))})`,
+                                  )}
+                                </Button>
+                                {line.serialUnitIds.length > 0 && (
+                                  <span data-table-helper="" className="text-ink-500">
+                                    {line.serialUnitIds.map((id) => line.serialLabels[id] ?? id).join(', ')}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Input
@@ -2515,6 +2757,100 @@ export function ConnectedPosWorkspace() {
             )}
             <Button type="button" data-pos-receipt-close="" onClick={() => setPostedSale(null)}>
               {text('New Sale', 'নতুন বিক্রি')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ===================== AVAILABLE SERIALS PICKER DIALOG ===================== */}
+      <Dialog
+        open={Boolean(serialPickerLineKey)}
+        onOpenChange={(open) => {
+          if (!open) setSerialPickerLineKey(null);
+        }}
+      >
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-pos-serial-picker-dialog="">
+          <DialogHeader>
+            <DialogTitle>
+              {serialPickerTargetLine
+                ? text(
+                    `Select Serials · ${serialPickerTargetLine.productName}`,
+                    `সিরিয়াল বাছুন · ${serialPickerTargetLine.productName}`,
+                  )
+                : text('Select Serial Numbers', 'সিরিয়াল নম্বর বাছুন')}
+            </DialogTitle>
+            <DialogDescription>
+              {serialPickerTargetLine
+                ? (() => {
+                    const parsedQ = parseQtyInputToMilli(serialPickerTargetLine.qtyText) ?? serialPickerTargetLine.qtyMilli;
+                    const factor = BigInt(serialPickerTargetLine.unitFactorMilli ?? 1000);
+                    const reqCount = Math.max(0, Math.floor(roundHalfUpDiv(BigInt(parsedQ) * factor, 1000n) / 1000));
+                    return text(
+                      `Selected ${serialPickerTargetLine.serialUnitIds.length} of ${reqCount} required serial number(s).`,
+                      `${reqCount}টি প্রয়োজনীয় সিরিয়ালের মধ্যে ${serialPickerTargetLine.serialUnitIds.length}টি নির্বাচিত হয়েছে।`,
+                    );
+                  })()
+                : null}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 text-[13px]">
+            <Input
+              data-pos-serial-search=""
+              value={serialPickerSearch}
+              onChange={(e) => setSerialPickerSearch(e.target.value)}
+              placeholder={text('Search serial number…', 'সিরিয়াল নম্বর খুঁজুন…')}
+              aria-label={text('Search serial number', 'সিরিয়াল নম্বর খুঁজুন')}
+            />
+
+            {serialPickerLoading ? (
+              <div className="py-4 text-center text-[13px] text-ink-500">
+                {text('Loading available serials…', 'উপলব্ধ সিরিয়াল লোড হচ্ছে…')}
+              </div>
+            ) : serialPickerError ? (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-200">
+                {serialPickerError}
+              </div>
+            ) : serialPickerItems.length === 0 ? (
+              <div className="rounded-lg border border-border p-4 text-center text-[13px] text-ink-500">
+                {text('No available serial units found for this product.', 'এই পণ্যের কোনো উপলব্ধ সিরিয়াল পাওয়া যায়নি।')}
+              </div>
+            ) : serialPickerTargetLine ? (
+              <div className="flex flex-wrap gap-2">
+                {serialPickerItems.map((unit) => {
+                  const isSelected = serialPickerTargetLine.serialUnitIds.includes(unit.id);
+                  const usedElsewhere = lines.some(
+                    (l) => l.lineKey !== serialPickerTargetLine.lineKey && l.serialUnitIds.includes(unit.id),
+                  );
+                  const parsedQ = parseQtyInputToMilli(serialPickerTargetLine.qtyText) ?? serialPickerTargetLine.qtyMilli;
+                  const factor = BigInt(serialPickerTargetLine.unitFactorMilli ?? 1000);
+                  const reqCount = Math.max(0, Math.floor(roundHalfUpDiv(BigInt(parsedQ) * factor, 1000n) / 1000));
+                  const limitReached = !isSelected && serialPickerTargetLine.serialUnitIds.length >= reqCount;
+                  return (
+                    <Button
+                      key={unit.id}
+                      type="button"
+                      size="sm"
+                      variant={isSelected ? 'default' : 'outline'}
+                      data-pos-serial-option={unit.id}
+                      disabled={usedElsewhere || limitReached}
+                      onClick={() => togglePickerSerial(serialPickerTargetLine.lineKey, unit, reqCount)}
+                    >
+                      {unit.serialNo}
+                    </Button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              data-pos-serial-done=""
+              onClick={() => setSerialPickerLineKey(null)}
+            >
+              {text('Done', 'সম্পন্ন')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -81,6 +81,15 @@ import {
   type PurchaseLandedCostMethod,
   type ServerReturnablePurchase,
 } from './purchase-writes.ts';
+import {
+  canRecordSerials,
+  canViewSerialProgress,
+  findDuplicateSerials,
+  parseSerialBatchText,
+  readPurchaseSerialProgress,
+  recordPurchaseSerials,
+  type ServerPurchaseSerialProgress,
+} from './warranty.ts';
 
 type PurchasesTab = 'bills' | 'drafts' | 'returns';
 
@@ -184,6 +193,8 @@ export function ConnectedPurchasesWorkspace() {
   const canLanded = canAddPurchaseLandedCost(permissions);
   const canVoid = canVoidPurchase(permissions);
   const canSeeCosts = canViewPurchaseCosts(permissions);
+  const canSeeSerialProgress = canViewSerialProgress(permissions);
+  const canRecordPurchaseSerials = canRecordSerials(permissions);
   const canSeeSuppliers = canViewPurchaseSuppliers(permissions);
   const canSeeAccounts = canViewAnyMoneyAccount(permissions);
 
@@ -277,6 +288,17 @@ export function ConnectedPurchasesWorkspace() {
   const [returnOperationId, setReturnOperationId] = useState(() => generateOperationId());
   const [returnBusy, setReturnBusy] = useState(false);
   const [returnError, setReturnError] = useState<string | null>(null);
+  const [returnSerialMap, setReturnSerialMap] = useState<Record<string, string[]>>({});
+  const [returnSerialProgress, setReturnSerialProgress] = useState<ServerPurchaseSerialProgress | null>(null);
+  const [serialsDialogOpen, setSerialsDialogOpen] = useState(false);
+  const [serialProgress, setSerialProgress] = useState<ServerPurchaseSerialProgress | null>(null);
+  const [serialProgressLoading, setSerialProgressLoading] = useState(false);
+  const [serialProgressError, setSerialProgressError] = useState<string | null>(null);
+  const [serialInputsMap, setSerialInputsMap] = useState<Record<string, string>>({});
+  const [serialBusyLineId, setSerialBusyLineId] = useState<string | null>(null);
+  const [serialSubmitError, setSerialSubmitError] = useState<string | null>(null);
+  const serialsGenRef = useRef(0);
+  const serialsAbortRef = useRef<AbortController | null>(null);
 
   // Generation & Abort guards (independent per action so overlapping actions never stick busy flags)
   const metaGenRef = useRef(0);
@@ -392,6 +414,18 @@ export function ConnectedPurchasesWorkspace() {
     setReturnOperationId(generateOperationId());
     setReturnBusy(false);
     setReturnError(null);
+    setReturnSerialMap({});
+    setReturnSerialProgress(null);
+
+    serialsAbortRef.current?.abort();
+    serialsGenRef.current += 1;
+    setSerialsDialogOpen(false);
+    setSerialProgress(null);
+    setSerialProgressLoading(false);
+    setSerialProgressError(null);
+    setSerialInputsMap({});
+    setSerialBusyLineId(null);
+    setSerialSubmitError(null);
   }, [identityKey]);
 
   // Load reference suppliers & money accounts
@@ -949,6 +983,88 @@ export function ConnectedPurchasesWorkspace() {
     }
   }, [accessToken, detail, canVoid, voidBusy, voidReason, loadBills]);
 
+  const openSerialsDialog = useCallback(async () => {
+    if (!accessToken || !detail || !canSeeSerialProgress) return;
+    serialsAbortRef.current?.abort();
+    const controller = new AbortController();
+    serialsAbortRef.current = controller;
+    const gen = ++serialsGenRef.current;
+
+    setSerialsDialogOpen(true);
+    setSerialProgress(null);
+    setSerialProgressLoading(true);
+    setSerialProgressError(null);
+    setSerialSubmitError(null);
+
+    try {
+      const data = await readPurchaseSerialProgress(accessToken, detail.id, controller.signal);
+      if (serialsGenRef.current !== gen || controller.signal.aborted) return;
+      setSerialProgress(data);
+    } catch (err: unknown) {
+      if (serialsGenRef.current !== gen || controller.signal.aborted) return;
+      setSerialProgressError(
+        err instanceof ApiError
+          ? err.message
+          : textRef.current('Failed to load serial numbers.', 'সিরিয়াল নম্বর লোড করা যায়নি।'),
+      );
+    } finally {
+      if (serialsGenRef.current === gen && !controller.signal.aborted) {
+        setSerialProgressLoading(false);
+      }
+    }
+  }, [accessToken, detail, canSeeSerialProgress]);
+
+  const handleRecordLineSerials = useCallback(
+    async (purchaseLineId: string, remaining: number) => {
+      if (!accessToken || !detail || !canRecordPurchaseSerials || serialBusyLineId) return;
+      setSerialSubmitError(null);
+      const raw = serialInputsMap[purchaseLineId] ?? '';
+      const serials = parseSerialBatchText(raw);
+      if (serials.length === 0) {
+        setSerialSubmitError(textRef.current('Enter at least one serial number.', 'কমপক্ষে একটি সিরিয়াল নম্বর দিন।'));
+        return;
+      }
+      const dups = findDuplicateSerials(serials);
+      if (dups.length > 0) {
+        setSerialSubmitError(
+          textRef.current(
+            `Duplicate serial numbers entered: ${dups.join(', ')}.`,
+            `একই সিরিয়াল একাধিকবার দেওয়া হয়েছে: ${dups.join(', ')}।`,
+          ),
+        );
+        return;
+      }
+      if (serials.length > remaining) {
+        setSerialSubmitError(
+          textRef.current(
+            `Entered ${serials.length} serials, but only ${remaining} unit(s) remain unrecorded.`,
+            `${serials.length}টি সিরিয়াল দেওয়া হয়েছে, কিন্তু বাকি আছে ${remaining}টি।`,
+          ),
+        );
+        return;
+      }
+
+      setSerialBusyLineId(purchaseLineId);
+      const opId = generateOperationId();
+      try {
+        await recordPurchaseSerials(accessToken, { purchaseLineId, serials }, opId);
+        setSerialInputsMap((prev) => ({ ...prev, [purchaseLineId]: '' }));
+        const refreshed = await readPurchaseSerialProgress(accessToken, detail.id);
+        setSerialProgress(refreshed);
+        void openPurchaseDetail(detail.id, true);
+      } catch (err: unknown) {
+        setSerialSubmitError(
+          err instanceof ApiError
+            ? err.message
+            : textRef.current('Failed to record serial numbers.', 'সিরিয়াল নম্বর সংরক্ষণ করা যায়নি।'),
+        );
+      } finally {
+        setSerialBusyLineId(null);
+      }
+    },
+    [accessToken, detail, canRecordPurchaseSerials, serialBusyLineId, serialInputsMap, openPurchaseDetail],
+  );
+
   // Open Create Purchase Return Dialog & load returnable state
   const openReturnDialog = useCallback(async () => {
     if (!accessToken || !detail || !canReturnCreate) return;
@@ -961,6 +1077,8 @@ export function ConnectedPurchasesWorkspace() {
     setReturnable(null);
     setReturnableLoading(true);
     setReturnQtyMap({});
+    setReturnSerialMap({});
+    setReturnSerialProgress(null);
     setReturnReason('DAMAGED');
     setReturnDate(todayLocalIso());
     setReturnNote('');
@@ -970,9 +1088,15 @@ export function ConnectedPurchasesWorkspace() {
     setReturnError(null);
 
     try {
-      const res = await readReturnablePurchase(accessToken, detail.id, controller.signal);
+      const [res, progress] = await Promise.all([
+        readReturnablePurchase(accessToken, detail.id, controller.signal),
+        canSeeSerialProgress
+          ? readPurchaseSerialProgress(accessToken, detail.id, controller.signal).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (returnableGenRef.current !== gen || controller.signal.aborted) return;
       setReturnable(res.data);
+      setReturnSerialProgress(progress);
       const initMap: Record<string, string> = {};
       for (const l of res.data.lines) initMap[l.purchaseLineId] = '0';
       setReturnQtyMap(initMap);
@@ -988,7 +1112,7 @@ export function ConnectedPurchasesWorkspace() {
         setReturnableLoading(false);
       }
     }
-  }, [accessToken, detail, canReturnCreate]);
+  }, [accessToken, detail, canReturnCreate, canSeeSerialProgress]);
 
   // Live return value preview (track hasAnyInput so malformed qty keeps submit clickable to surface clear error)
   const returnPreview = useMemo(() => {
@@ -1017,7 +1141,7 @@ export function ConnectedPurchasesWorkspace() {
       return;
     }
 
-    const linesToReturn: Array<{ purchaseLineId: string; qty: number }> = [];
+    const linesToReturn: Array<{ purchaseLineId: string; qty: number; serialUnitIds?: string[] }> = [];
     for (const line of returnable.lines) {
       const raw = (returnQtyMap[line.purchaseLineId] ?? '').trim();
       if (!raw || raw === '0') continue;
@@ -1042,7 +1166,42 @@ export function ConnectedPurchasesWorkspace() {
         );
         return;
       }
-      linesToReturn.push({ purchaseLineId: line.purchaseLineId, qty: qtyMilli });
+
+      const progressLine = returnSerialProgress?.lines.find((pl) => pl.purchaseLineId === line.purchaseLineId);
+      const availableLotSerials = progressLine
+        ? progressLine.serials.filter((s) => s.status === 'AVAILABLE' && s.lotId === line.lotId)
+        : [];
+      const selectedIds = returnSerialMap[line.purchaseLineId] ?? [];
+
+      if (selectedIds.length > 0) {
+        if (qtyMilli % 1000 !== 0 || selectedIds.length !== qtyMilli / 1000) {
+          setReturnError(
+            textRef.current(
+              `Selected serial count (${selectedIds.length}) must match return quantity for "${line.productName}".`,
+              `"${line.productName}"-এর নির্বাচিত সিরিয়াল সংখ্যা (${selectedIds.length}) ও ফেরতের পরিমাণ মিলতে হবে।`,
+            ),
+          );
+          return;
+        }
+      } else if (availableLotSerials.length > 0) {
+        const unrecordedCount = Math.max(0, Math.floor(maxAllowed / 1000) - availableLotSerials.length);
+        const wholeUnits = Math.floor(qtyMilli / 1000);
+        if (qtyMilli % 1000 === 0 && wholeUnits > unrecordedCount) {
+          setReturnError(
+            textRef.current(
+              `Select the specific serial number(s) to return for "${line.productName}".`,
+              `"${line.productName}" ফেরত দিতে নির্দিষ্ট সিরিয়াল নম্বর নির্বাচন করুন।`,
+            ),
+          );
+          return;
+        }
+      }
+
+      linesToReturn.push({
+        purchaseLineId: line.purchaseLineId,
+        qty: qtyMilli,
+        ...(selectedIds.length > 0 ? { serialUnitIds: selectedIds } : {}),
+      });
     }
 
     if (linesToReturn.length === 0) {
@@ -1131,6 +1290,8 @@ export function ConnectedPurchasesWorkspace() {
     returnBusy,
     returnDate,
     returnQtyMap,
+    returnSerialProgress,
+    returnSerialMap,
     returnReceivedText,
     returnPreview.totalValueMinor,
     returnAccountCode,
@@ -1798,6 +1959,18 @@ export function ConnectedPurchasesWorkspace() {
 
                 {detail.status === 'POSTED' && (
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {canSeeSerialProgress && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1"
+                        data-purchase-open-serials=""
+                        onClick={() => void openSerialsDialog()}
+                      >
+                        {text('Serials', 'সিরিয়াল')}
+                      </Button>
+                    )}
                     {canLanded && canSeeCosts && (
                       <Button
                         type="button"
@@ -2210,9 +2383,53 @@ export function ConnectedPurchasesWorkspace() {
                   <tbody className="divide-y divide-border text-[13px]">
                     {returnable.lines.map((line, idx) => {
                       const maxAllowed = Math.min(line.qtyReturnable, line.qtyRemainingInLot);
+                      const progressLine = returnSerialProgress?.lines.find(
+                        (pl) => pl.purchaseLineId === line.purchaseLineId,
+                      );
+                      const availableLotSerials = progressLine
+                        ? progressLine.serials.filter((s) => s.status === 'AVAILABLE' && s.lotId === line.lotId)
+                        : [];
+                      const selectedSerialIds = returnSerialMap[line.purchaseLineId] ?? [];
+                      const maxSelectableSerials = Math.min(availableLotSerials.length, Math.floor(maxAllowed / 1000));
                       return (
                         <tr key={line.purchaseLineId}>
-                          <td className="px-2.5 py-2 font-medium text-ink">{line.productName}</td>
+                          <td className="px-2.5 py-2 font-medium text-ink">
+                            <div>{line.productName}</div>
+                            {availableLotSerials.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {availableLotSerials.map((unit) => {
+                                  const isSelected = selectedSerialIds.includes(unit.id);
+                                  return (
+                                    <Button
+                                      key={unit.id}
+                                      type="button"
+                                      size="sm"
+                                      variant={isSelected ? 'default' : 'outline'}
+                                      data-purchase-return-serial={unit.id}
+                                      disabled={!isSelected && (maxAllowed <= 0 || selectedSerialIds.length >= maxSelectableSerials)}
+                                      onClick={() => {
+                                        const nextIds = isSelected
+                                          ? selectedSerialIds.filter((id) => id !== unit.id)
+                                          : [...selectedSerialIds, unit.id];
+                                        setReturnSerialMap((prev) => ({
+                                          ...prev,
+                                          [line.purchaseLineId]: nextIds,
+                                        }));
+                                        setReturnQtyMap((prev) => ({
+                                          ...prev,
+                                          [line.purchaseLineId]: String(nextIds.length),
+                                        }));
+                                        setReturnError(null);
+                                        setReturnOperationId(generateOperationId());
+                                      }}
+                                    >
+                                      {unit.serialNo}
+                                    </Button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </td>
                           <td className="px-2.5 py-2 text-right text-ink-600">
                             {formatQtyMilli(line.qtyReceived)} / {formatQtyMilli(line.qtyReturned)} {line.unitName}
                           </td>
@@ -2226,6 +2443,7 @@ export function ConnectedPurchasesWorkspace() {
                                 className="w-24 text-right"
                                 inputMode="decimal"
                                 disabled={maxAllowed <= 0}
+                                readOnly={availableLotSerials.length > 0 && selectedSerialIds.length > 0}
                                 value={returnQtyMap[line.purchaseLineId] ?? '0'}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -2240,10 +2458,27 @@ export function ConnectedPurchasesWorkspace() {
                                 size="sm"
                                 disabled={maxAllowed <= 0}
                                 onClick={() => {
-                                  setReturnQtyMap((prev) => ({
-                                    ...prev,
-                                    [line.purchaseLineId]: formatQtyMilli(maxAllowed),
-                                  }));
+                                  if (availableLotSerials.length > 0) {
+                                    const maxIds = availableLotSerials
+                                      .slice(0, maxSelectableSerials)
+                                      .map((u) => u.id);
+                                    setReturnSerialMap((prev) => ({
+                                      ...prev,
+                                      [line.purchaseLineId]: maxIds,
+                                    }));
+                                    setReturnQtyMap((prev) => ({
+                                      ...prev,
+                                      [line.purchaseLineId]:
+                                        maxSelectableSerials >= Math.floor(maxAllowed / 1000)
+                                          ? formatQtyMilli(maxAllowed)
+                                          : String(maxIds.length),
+                                    }));
+                                  } else {
+                                    setReturnQtyMap((prev) => ({
+                                      ...prev,
+                                      [line.purchaseLineId]: formatQtyMilli(maxAllowed),
+                                    }));
+                                  }
                                   setReturnError(null);
                                   setReturnOperationId(generateOperationId());
                                 }}
@@ -2531,6 +2766,104 @@ export function ConnectedPurchasesWorkspace() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ===================== PURCHASE SERIAL PROGRESS & RECORDING DIALOG ===================== */}
+      <Dialog open={serialsDialogOpen} onOpenChange={setSerialsDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto" data-purchase-serials-dialog="">
+          <DialogHeader>
+            <DialogTitle>
+              {serialProgress
+                ? text(`Serial Numbers · ${serialProgress.purchaseNumber}`, `সিরিয়াল নম্বর · ${serialProgress.purchaseNumber}`)
+                : text('Purchase Serial Numbers', 'ক্রয়ের সিরিয়াল নম্বর')}
+            </DialogTitle>
+          </DialogHeader>
+          {serialProgressLoading ? (
+            <div className="py-6 text-center text-[13px] text-ink-500">
+              {text('Loading serial number progress…', 'সিরিয়াল তথ্য লোড হচ্ছে…')}
+            </div>
+          ) : serialProgressError ? (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-200">
+              {serialProgressError}
+            </div>
+          ) : serialProgress ? (
+            <div className="space-y-3 text-[13px]">
+              {serialSubmitError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/30 dark:text-rose-200">
+                  {serialSubmitError}
+                </div>
+              )}
+              {serialProgress.lines.length === 0 ? (
+                <div className="rounded-lg border border-border p-4 text-center text-[13px] text-ink-500">
+                  {text('No serial-tracked items on this purchase bill.', 'এই বিলে কোনো সিরিয়াল-ট্র্যাকড পণ্য নেই।')}
+                </div>
+              ) : (
+                serialProgress.lines.map((line) => (
+                  <div key={line.purchaseLineId} className="space-y-2 rounded-lg border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-medium text-ink">{line.displayName}</div>
+                        <div data-table-helper="" className="text-[11px] text-ink-500">
+                          {text(
+                            `Recorded ${line.recorded} / ${line.qty} (${line.remaining} remaining)`,
+                            `সংরক্ষিত ${line.recorded} / ${line.qty} (${line.remaining} বাকি)`,
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge tone={line.remaining === 0 ? 'success' : 'warning'}>
+                        {line.remaining === 0 ? text('Complete', 'সম্পন্ন') : text(`${line.remaining} pending`, `${line.remaining} বাকি`)}
+                      </StatusBadge>
+                    </div>
+
+                    {line.serials.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {line.serials.map((unit) => (
+                          <span
+                            key={unit.id}
+                            className="inline-flex items-center gap-1 rounded border border-border bg-surface-subtle px-2 py-0.5 text-[11px] text-ink-700"
+                          >
+                            <span>{unit.serialNo}</span>
+                            <span className="text-ink-400">· {unit.status}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {canRecordPurchaseSerials && serialProgress.status === 'POSTED' && line.remaining > 0 && (
+                      <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+                        <Input
+                          data-serial-record-input={line.purchaseLineId}
+                          aria-label={`${line.displayName} serial batch`}
+                          placeholder={text(
+                            `Enter up to ${line.remaining} serials (comma separated)…`,
+                            `সর্বোচ্চ ${line.remaining}টি সিরিয়াল দিন (কমা দিয়ে)…`,
+                          )}
+                          value={serialInputsMap[line.purchaseLineId] ?? ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setSerialInputsMap((prev) => ({ ...prev, [line.purchaseLineId]: val }));
+                            setSerialSubmitError(null);
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={serialBusyLineId === line.purchaseLineId}
+                          data-serial-record-submit={line.purchaseLineId}
+                          onClick={() => void handleRecordLineSerials(line.purchaseLineId, line.remaining)}
+                        >
+                          {serialBusyLineId === line.purchaseLineId
+                            ? text('Saving…', 'সংরক্ষণ হচ্ছে…')
+                            : text('Record Serials', 'সিরিয়াল সংরক্ষণ')}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </section>

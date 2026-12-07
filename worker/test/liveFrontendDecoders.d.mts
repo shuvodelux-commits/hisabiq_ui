@@ -374,4 +374,66 @@ export declare function decodeQuotationConversionPreviewEnvelope(raw: unknown): 
     lines: Array<Record<string, unknown>>;
   };
 };
+export declare function decodeRecordPurchaseSerialsEnvelope(raw: unknown): {
+  data: {
+    purchaseLineId: string;
+    purchaseId: string;
+    productId: string;
+    recorded: number;
+    expected: number;
+    remaining: number;
+    units: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodePurchaseSerialProgressEnvelope(raw: unknown): {
+  data: {
+    purchaseId: string;
+    purchaseNumber: string;
+    businessDate: string;
+    status: 'POSTED' | 'VOIDED';
+    lines: Array<{
+      purchaseLineId: string;
+      productId: string;
+      displayName: string;
+      qty: number;
+      recorded: number;
+      remaining: number;
+      serials: Array<Record<string, unknown>>;
+    }>;
+  };
+};
+export declare function decodeAvailableSerialsEnvelope(raw: unknown): {
+  data: {
+    productId: string;
+    items: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeWarrantyLookupEnvelope(raw: unknown): {
+  data: {
+    serialMatches: Array<Record<string, unknown>>;
+    saleLineMatches: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeWarrantyClaimList(raw: unknown): {
+  items: Array<Record<string, unknown> & { id: string; number: string; status: string }>;
+  nextCursor: string | null;
+  summary: {
+    totalCount: number;
+    openCount: number;
+    receivedCount: number;
+    sentToSupplierCount: number;
+    settledCount: number;
+    rejectedCount: number;
+    activeLoanerCount: number;
+  };
+};
+export declare function decodeWarrantyClaimDetailEnvelope(raw: unknown): {
+  data: Record<string, unknown> & {
+    id: string;
+    number: string;
+    status: string;
+    version: number;
+    events: Array<Record<string, unknown>>;
+  };
+};
 

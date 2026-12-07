@@ -241,6 +241,7 @@ export interface PostPurchaseLineInput {
   purchaseUnitId?: string | null;
   unitPriceMinor: number;
   expiryDate?: string | null;
+  serials?: string[];
 }
 
 export interface PostPurchaseInlineLandedCostInput {
@@ -315,6 +316,7 @@ export interface ServerReturnablePurchase {
 export interface PostPurchaseReturnLineInput {
   purchaseLineId: string;
   qty: number;
+  serialUnitIds?: string[];
 }
 
 export interface PostPurchaseReturnInput {
@@ -527,6 +529,28 @@ export async function postConnectedPurchase(
     if (line.expiryDate !== undefined && line.expiryDate !== null && line.expiryDate !== '') {
       if (!isCalendarDate(line.expiryDate)) protocol('Invalid expiryDate');
       payloadLine.expiryDate = line.expiryDate;
+    }
+    if (line.serials !== undefined) {
+      if (!Array.isArray(line.serials) || line.serials.length > 500) {
+        protocol('Purchase line serials must contain at most 500 items');
+      }
+      const cleanSerials: string[] = [];
+      const seenLineSerials = new Set<string>();
+      for (const rawSerial of line.serials) {
+        if (typeof rawSerial !== 'string') protocol('Invalid purchase serial number');
+        const cleaned = rawSerial.normalize('NFC').trim();
+        // eslint-disable-next-line no-control-regex
+        if (!cleaned || cleaned.length > 64 || /[\x00-\x1F\x7F]/.test(cleaned)) {
+          protocol('Purchase serial must be 1..64 printable characters');
+        }
+        const norm = cleaned.toLowerCase();
+        if (seenLineSerials.has(norm)) protocol(`Duplicate serial number in line: ${cleaned}`);
+        seenLineSerials.add(norm);
+        cleanSerials.push(cleaned);
+      }
+      if (cleanSerials.length > 0) {
+        payloadLine.serials = cleanSerials;
+      }
     }
     return payloadLine;
   });
@@ -783,12 +807,32 @@ export async function postConnectedPurchaseReturn(
   }
 
   const seen = new Set<string>();
+  const seenReturnSerials = new Set<string>();
   const lines = input.lines.map((l) => {
     if (!isUlid(l.purchaseLineId) || seen.has(l.purchaseLineId) || !isSafePosInt(l.qty, MAX_QTY_MILLI)) {
       protocol('Invalid purchase return line');
     }
     seen.add(l.purchaseLineId);
-    return { purchaseLineId: l.purchaseLineId, qty: l.qty };
+    let cleanSerialUnitIds: string[] | undefined;
+    if (l.serialUnitIds !== undefined) {
+      if (!Array.isArray(l.serialUnitIds) || l.serialUnitIds.length > 200) {
+        protocol('Purchase return line serialUnitIds must contain at most 200 IDs');
+      }
+      const nextIds: string[] = [];
+      for (const sid of l.serialUnitIds) {
+        if (!isUlid(sid) || seenReturnSerials.has(sid)) {
+          protocol('Invalid or duplicate serialUnitId in purchase return');
+        }
+        seenReturnSerials.add(sid);
+        nextIds.push(sid);
+      }
+      if (nextIds.length > 0) cleanSerialUnitIds = nextIds;
+    }
+    return {
+      purchaseLineId: l.purchaseLineId,
+      qty: l.qty,
+      ...(cleanSerialUnitIds ? { serialUnitIds: cleanSerialUnitIds } : {}),
+    };
   });
 
   const body: Record<string, unknown> = {
