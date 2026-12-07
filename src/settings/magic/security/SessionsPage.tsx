@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Ban, LogOut, Monitor, Search, ShieldAlert, Smartphone, Tablet, UserCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Input } from '../../../components/Input';
+import { TableScrollRegion } from '../../../components/Table';
 import { Button, Modal, Segmented } from '../invoice/Ui';
 import { Select, Tag } from './SessionsUi';
 import { RowActions } from './RowActions';
@@ -86,7 +87,7 @@ export function SessionsPage({ canManage }: { canManage: boolean }) {
           <Button kind="danger" disabled={stats.total <= 1} onClick={() => setAllOut(true)}><LogOut className="size-4" />Sign out everyone except me</Button>
         </div>
         <p className="px-4 pt-3 text-xs text-ink-500">Showing {rows.length} of {sec.sessions.length} devices</p>
-        <div className="max-w-full overflow-x-auto" style={{ contain: 'layout paint' }}>
+        <TableScrollRegion scrollRegionLabel="Login sessions" className="max-w-full" style={{ contain: 'layout paint' }}>
           <table data-erp-table data-settings-sessions-table className="w-full min-w-[760px] text-[13px]">
             <thead>
               <tr className="text-left text-xs text-ink-500">
@@ -95,7 +96,7 @@ export function SessionsPage({ canManage }: { canManage: boolean }) {
                 <th className="px-4 py-2 font-medium">Where</th>
                 <th className="px-4 py-2 font-medium">Signed in</th>
                 <th className="px-4 py-2 font-medium">Last active</th>
-                <th className="sticky right-0 bg-card px-2 py-2 text-right font-medium">Action</th>
+                <th data-erp-action-col="" className="sticky right-0 bg-card px-2 py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -135,7 +136,7 @@ export function SessionsPage({ canManage }: { canManage: boolean }) {
                       <td className="px-4 py-3 text-ink-700">{s.city}</td>
                       <td className="px-4 py-3 text-ink-700">{dhakaTime(s.signedInAt)}</td>
                       <td className="px-4 py-3">{isOnline(s) ? <span className="inline-flex items-center gap-1.5 text-success"><span className="size-1.5 rounded-full bg-success" />{ago(s.lastActive)}</span> : <span className="text-ink-600">{ago(s.lastActive)}</span>}</td>
-                      <td className="sticky right-0 bg-card/95 px-2 py-2 text-right">
+                      <td data-erp-action-col="" className="sticky right-0 bg-card px-2 py-2 text-right">
                         <RowActions
                           label={`Actions for ${s.device}`}
                           items={[
@@ -164,7 +165,7 @@ export function SessionsPage({ canManage }: { canManage: boolean }) {
             </tbody>
           </table>
           {rows.length === 0 && <p className="px-4 py-10 text-center text-[13px] text-ink-500">No devices match this filter.</p>}
-        </div>
+        </TableScrollRegion>
       </section>
 
       <SettingCard title="Sign-in safety" titleBn="লগইন নিরাপত্তা" description="Applies to every staff device.">

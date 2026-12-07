@@ -1199,7 +1199,7 @@ export function Sales() {
                   {visibleSalesColumns.due && <TableHead className="h-9 text-right text-xs">{text('Due','বাকি')}</TableHead>}
                   {visibleSalesColumns.payment && <TableHead className="h-9 text-xs">{text('Payment','মাধ্যম')}</TableHead>}
                   {visibleSalesColumns.status && <TableHead className="h-9 text-xs">{sl('Status')}</TableHead>}
-                  <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-4 text-right text-xs">{sl('Action')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-4 text-right text-xs">{sl('Action')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1234,7 +1234,7 @@ export function Sales() {
                     {visibleSalesColumns.due && <TableCell className={`py-2 text-right ${invoice.due > 0 ? 'font-medium text-danger' : 'text-helper'}`}>{invoice.due > 0 ? taka(invoice.due) : '—'}</TableCell>}
                     {visibleSalesColumns.payment && <TableCell className="py-2 text-ink-600">{invoice.payments.length > 1 ? text('Multiple','একাধিক মাধ্যম') : text(invoice.method,invoice.method==='Cash'?'ক্যাশ':invoice.method==='Bank'?'ব্যাংক':invoice.method)}</TableCell>}
                     {visibleSalesColumns.status && <TableCell className="py-2"><PaymentStatus invoice={invoice} /></TableCell>}
-                    <TableCell className="sticky right-0 z-10 w-14 min-w-14 bg-card py-2 pr-4 text-right">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-2 pr-4 text-right">
                       <InvoiceActions
                         invoice={invoice}
                         onView={() => setDetail(invoice)}
@@ -1573,7 +1573,7 @@ export function Sales() {
                 <TableHead className="h-9 text-xs">{sl('Items')}</TableHead>
                 <TableHead className="h-9 text-right text-xs">{sl('Amount')}</TableHead>
                 <TableHead className="h-9 text-xs">{sl('Settlement')}</TableHead>
-                <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card pr-2 text-right text-xs">{sl('Action')}</TableHead>
+                <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-2 text-right text-xs">{sl('Action')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1591,7 +1591,7 @@ export function Sales() {
                     <StatusBadge tone={item.settlement === 'Cash refund' ? 'warning' : 'info'}>{sl(item.settlement)}</StatusBadge>
                     {item.refundMethod && <p data-table-helper="" className="mt-1 text-[10.5px] text-ink-400">{item.refundMethod}{item.refundAccount ? ` · ${item.refundAccount}` : ''}</p>}
                   </TableCell>
-                  <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card py-1.5 pr-2 text-right">
+                  <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-1.5 pr-2 text-right">
                     {renderReturnActions(item)}
                   </TableCell>
                 </TableRow>
@@ -1623,7 +1623,7 @@ export function Sales() {
                   <TableHead className="h-9 text-xs">{sl('Updated')}</TableHead>
                   <TableHead className="h-9 text-right text-xs">{sl('Credit balance')}</TableHead>
                   <TableHead className="h-9 text-xs">{sl('Status')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card pr-2 text-right text-xs">{sl('Action')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-2 text-right text-xs">{sl('Action')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1641,7 +1641,7 @@ export function Sales() {
                         {sl(credit.balance > 0 ? 'Available' : 'Settled')}
                       </StatusBadge>
                     </TableCell>
-                    <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card py-1.5 pr-2 text-right">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-1.5 pr-2 text-right">
                       {renderCreditActions(credit)}
                     </TableCell>
                   </TableRow>

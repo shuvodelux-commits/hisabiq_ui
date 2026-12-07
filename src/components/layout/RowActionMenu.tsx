@@ -27,11 +27,15 @@ export function RowActionMenu({
           variant="ghost"
           size="icon"
           data-action-menu-trigger=""
+          data-erp-row-action-btn=""
+          title={label}
           aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={(event) => { event.stopPropagation(); toggle(); }}
-          className="size-9 shrink-0 rounded-md text-ink-500 hover:bg-ink-50 hover:text-ink"
+          className={`size-9 shrink-0 rounded-md text-ink-500 transition-colors hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${
+            open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''
+          }`}
         >
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </Button>

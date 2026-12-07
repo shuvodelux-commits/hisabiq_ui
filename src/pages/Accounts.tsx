@@ -313,7 +313,7 @@ export function Accounts() {
                     <TableHead className="hidden h-9 text-xs lg:table-cell">{text('Posted by','যিনি লিখেছেন')}</TableHead>
                     <TableHead className="h-9 w-[116px] pr-2 text-right text-xs sm:w-[132px] lg:w-auto">{text('Amount','টাকা')}</TableHead>
                     <TableHead className="hidden h-9 text-xs lg:table-cell">{text('Status','অবস্থা')}</TableHead>
-                    <TableHead className="sticky right-0 z-10 h-9 w-12 min-w-12 border-l border-border bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                    <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-12 min-w-12 bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -333,7 +333,7 @@ export function Accounts() {
                         <span data-accounts-mobile-status="" className="mt-0.5 block text-[10px] font-normal text-ink-500 lg:hidden">{text(source.recordStatus ?? 'Posted',source.recordStatus==='Deleted'?'মুছে ফেলা':'লেখা হয়েছে')}</span>
                       </TableCell>
                       <TableCell className="hidden py-2 lg:table-cell"><StatusBadge tone={source.recordStatus === 'Deleted' ? 'neutral' : 'success'} dot>{text(source.recordStatus ?? 'Posted',source.recordStatus==='Deleted'?'মুছে ফেলা':'লেখা হয়েছে')}</StatusBadge></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-12 min-w-12 border-l border-border bg-card py-1 pr-2 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-12 min-w-12 bg-card py-1 pr-2 text-right">
                         <FloatingPanel
                           label={`Actions for ${source.reference}`}
                           width={180}

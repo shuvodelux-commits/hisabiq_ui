@@ -34,10 +34,10 @@ export function LedgerTable({statement,visibleRows,actionsForRow,onAction,onOpen
         <TableHeader><TableRow className="hover:bg-transparent">
           <TableHead className="pl-4 text-xs">{text('Date','তারিখ')}</TableHead><TableHead className="text-xs">{text('Particulars','বিবরণ')}</TableHead>
           {financial.columns.map(side=><TableHead key={side} className="text-right text-xs">{financial.label(side)}</TableHead>)}
-          <TableHead className="text-right text-xs">{text('Running','চলতি জের')}</TableHead><TableHead className="sticky right-0 z-10 bg-card pr-2 text-right text-xs">{text('Actions','কাজ')}</TableHead>
+          <TableHead className="text-right text-xs">{text('Running','চলতি জের')}</TableHead><TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-2 text-right text-xs">{text('Actions','কাজ')}</TableHead>
         </TableRow></TableHeader>
         <TableBody>
-          {visibleRows.map(row=><TableRow key={row.id} className="cursor-pointer text-[13px] hover:bg-ink-50/60"
+          {visibleRows.map(row=><TableRow key={row.id} className="cursor-pointer text-[13px]"
             tabIndex={0} aria-label={text('View transaction','লেনদেন দেখুন') + ' ' + (row.reference || row.id)}
             onClick={event => {
               if ((event.target as HTMLElement).closest('button,a,[role="menu"]')) return;
@@ -63,7 +63,7 @@ export function LedgerTable({statement,visibleRows,actionsForRow,onAction,onOpen
             </TableCell>
             {financial.columns.map(side=><TableCell key={side} className="text-right align-middle"><LedgerImpactAmount row={row} value={row[side]} language={language}/></TableCell>)}
             <TableCell className="text-right font-medium">{formatMoneyNumber(Math.abs(row.runningBalance))} <span data-table-helper="" className="text-[10px] text-ink-500">{row.runningBalance>=0?'Dr':'Cr'}</span></TableCell>
-            <TableCell className="sticky right-0 z-10 bg-card pr-2 text-right"><PartyLedgerRowActions row={row} actions={actionsForRow(row)} onAction={onAction}/></TableCell>
+            <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-2 text-right"><PartyLedgerRowActions row={row} actions={actionsForRow(row)} onAction={onAction}/></TableCell>
           </TableRow>)}
           {!visibleRows.length&&<TableRow><TableCell colSpan={6} className="p-8 text-center text-xs text-ink-500">{text('No transactions match these filters.','এই ফিল্টারে কোনো লেনদেন নেই।')}</TableCell></TableRow>}
         </TableBody>

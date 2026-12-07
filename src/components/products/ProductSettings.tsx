@@ -264,7 +264,7 @@ export function ProductSettings() {
               <TableHead className="h-9 text-xs">{pl('Bangla')}</TableHead>
               <TableHead className="h-9 text-right text-xs">{pl('Products')}</TableHead>
               <TableHead className="h-9 text-xs">{pl('Status')}</TableHead>
-              <TableHead className="h-9 pr-4 text-right text-xs">{pl('Action')}</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 bg-card pr-2 text-right text-xs">{pl('Action')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -274,7 +274,7 @@ export function ProductSettings() {
                 <TableCell className="font-bn py-2 text-ink-600">{item.nameBn ?? '—'}</TableCell>
                 <TableCell className="py-2 text-right">{item.usage}</TableCell>
                 <TableCell className="py-2"><StatusBadge tone={item.active ? 'success' : 'neutral'} dot={item.active}>{pl(item.active ? 'Active' : 'Inactive')}</StatusBadge></TableCell>
-                <TableCell className="py-2 pr-4 text-right">
+                <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 bg-card py-1.5 pr-2 text-right">
                   <SettingActions
                     label={item.name}
                     active={item.active}
@@ -298,7 +298,7 @@ export function ProductSettings() {
               <TableHead className="h-9 text-xs">{pl('Use')}</TableHead>
               <TableHead className="h-9 text-right text-xs">{pl('Products')}</TableHead>
               <TableHead className="h-9 text-xs">{pl('Status')}</TableHead>
-              <TableHead className="h-9 pr-4 text-right text-xs">{pl('Action')}</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 bg-card pr-2 text-right text-xs">{pl('Action')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -310,7 +310,7 @@ export function ProductSettings() {
                 <TableCell className="py-2"><StatusBadge tone={item.kind === 'Compound-ready' ? 'teal' : 'neutral'}>{pl(item.kind)}</StatusBadge></TableCell>
                 <TableCell className="py-2 text-right">{item.usage}</TableCell>
                 <TableCell className="py-2"><StatusBadge tone={item.active ? 'success' : 'neutral'} dot={item.active}>{pl(item.active ? 'Active' : 'Inactive')}</StatusBadge></TableCell>
-                <TableCell className="py-2 pr-4 text-right">
+                <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 bg-card py-1.5 pr-2 text-right">
                   <SettingActions
                     label={item.name}
                     active={item.active}
@@ -332,7 +332,7 @@ export function ProductSettings() {
               <TableHead className="h-9 text-xs">{pl('Bangla')}</TableHead>
               <TableHead className="h-9 text-right text-xs">{pl('Products')}</TableHead>
               <TableHead className="h-9 text-xs">{pl('Status')}</TableHead>
-              <TableHead className="h-9 pr-4 text-right text-xs">{pl('Action')}</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 bg-card pr-2 text-right text-xs">{pl('Action')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -342,7 +342,7 @@ export function ProductSettings() {
                 <TableCell className="font-bn py-2 text-ink-600">{item.nameBn ?? '—'}</TableCell>
                 <TableCell className="py-2 text-right">{item.usage}</TableCell>
                 <TableCell className="py-2"><StatusBadge tone={item.active ? 'success' : 'neutral'} dot={item.active}>{pl(item.active ? 'Active' : 'Inactive')}</StatusBadge></TableCell>
-                <TableCell className="py-2 pr-4 text-right">
+                <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 bg-card py-1.5 pr-2 text-right">
                   <SettingActions
                     label={item.name}
                     active={item.active}

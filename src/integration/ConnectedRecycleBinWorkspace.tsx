@@ -444,7 +444,7 @@ export function ConnectedRecycleBinWorkspace() {
               <TableHead>{text('Module / Type', 'বিভাগ / ধরন')}</TableHead>
               <TableHead>{text('Deleted / Expires', 'মোছা / মেয়াদ')}</TableHead>
               <TableHead>{text('Status', 'অবস্থা')}</TableHead>
-              <TableHead className="text-right">{text('Actions', 'কাজ')}</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Actions', 'কাজ')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -504,16 +504,19 @@ export function ConnectedRecycleBinWorkspace() {
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-wrap justify-end gap-1.5">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
+                      <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
+                          className="gap-1 whitespace-nowrap"
+                          aria-label={text('Details', 'বিস্তারিত')}
+                          title={text('Details', 'বিস্তারিত')}
                           onClick={() => void handleOpenDetails(entry)}
                         >
-                          <Eye className="mr-1 size-3.5" aria-hidden="true" />
-                          {text('Details', 'বিস্তারিত')}
+                          <Eye className="size-3.5" aria-hidden="true" />
+                          <span className="hidden sm:inline">{text('Details', 'বিস্তারিত')}</span>
                         </Button>
                         {entry.state === 'RESTORED' ? (
                           <Link
@@ -522,7 +525,8 @@ export function ConnectedRecycleBinWorkspace() {
                                 ? `/app/quotations?quote=${encodeURIComponent(entry.sourceId)}`
                                 : MODULE_LINKS[entry.module]
                             }
-                            className="inline-flex h-9 items-center rounded-md border border-border bg-card px-3 text-xs font-medium text-teal-700 hover:bg-ink-50"
+                            title={text('Open', 'খুলুন')}
+                            className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-xs font-medium text-teal-700 hover:bg-ink-50 sm:px-3"
                           >
                             {text('Open', 'খুলুন')}
                           </Link>
@@ -531,11 +535,14 @@ export function ConnectedRecycleBinWorkspace() {
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="gap-1 whitespace-nowrap"
+                            aria-label={text('Restore', 'ফেরান')}
+                            title={text('Restore', 'ফেরান')}
                             disabled={!canRestore || busyId === `restore:${entry.id}`}
                             onClick={() => void handleRestore(entry)}
                           >
-                            <ArchiveRestore className="mr-1 size-3.5" aria-hidden="true" />
-                            {text('Restore', 'ফেরান')}
+                            <ArchiveRestore className="size-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">{text('Restore', 'ফেরান')}</span>
                           </Button>
                         )}
                         {canPurge && (
@@ -543,6 +550,9 @@ export function ConnectedRecycleBinWorkspace() {
                             type="button"
                             variant="destructive"
                             size="sm"
+                            className="gap-1 whitespace-nowrap"
+                            aria-label={text('Delete permanently', 'স্থায়ী মুছুন')}
+                            title={text('Delete permanently', 'স্থায়ী মুছুন')}
                             disabled={busyId === `purge:${entry.id}`}
                             onClick={() => {
                               setPurgeTarget(entry);
@@ -550,8 +560,8 @@ export function ConnectedRecycleBinWorkspace() {
                               setPurgeError(null);
                             }}
                           >
-                            <Trash2 className="mr-1 size-3.5" aria-hidden="true" />
-                            {text('Delete permanently', 'স্থায়ী মুছুন')}
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">{text('Delete permanently', 'স্থায়ী মুছুন')}</span>
                           </Button>
                         )}
                       </div>

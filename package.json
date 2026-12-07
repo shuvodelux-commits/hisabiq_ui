@@ -32,6 +32,7 @@
     "test:e2e:phase8a2": "node scripts/phase8a2-connected-saas-portal-e2e.cjs",
     "test:e2e:phase8b2": "node scripts/phase8b2-connected-backup-periods-security-e2e.cjs",
     "test:e2e:phase8c2": "node scripts/phase8c2-connected-recycle-offline-e2e.cjs",
+    "test:e2e:sticky-actions": "node scripts/sticky-table-actions-e2e.cjs",
     "test:theme": "node scripts/theme-browser.cjs",
     "test:sidebar-target-size": "node scripts/deep-sidebar-target-size-browser.cjs",
     "test:saas": "node scripts/saas-browser.cjs",

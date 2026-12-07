@@ -717,7 +717,7 @@ export function ConnectedFinanceWorkspace({
                       <TableHead>{text('Details', 'বিবরণ')}</TableHead>
                       <TableHead>{text('Status', 'অবস্থা')}</TableHead>
                       <TableHead className="text-right">{text('Balance', 'জের')}</TableHead>
-                      <TableHead className="text-right">{text('Actions', 'কাজ')}</TableHead>
+                      <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Actions', 'কাজ')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -745,12 +745,14 @@ export function ConnectedFinanceWorkspace({
                         <TableCell className="text-right font-semibold text-ink">
                           {formatMinorBdt(acct.balanceMinor)}
                         </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
+                          <div className="inline-flex flex-nowrap items-center justify-end gap-1.5">
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
+                              aria-label={text('Statement', 'বিবরণী')}
+                              title={text('Statement', 'বিবরণী')}
                               data-view-statement-btn={acct.id}
                               onClick={() =>
                                 setStatementSelection({
@@ -760,25 +762,27 @@ export function ConnectedFinanceWorkspace({
                                   epoch: snapshot.epoch,
                                 })
                               }
-                              className="gap-1"
+                              className="gap-1 whitespace-nowrap"
                             >
                               <BookOpen className="size-3.5" aria-hidden="true" />
-                              {text('Statement', 'বিবরণী')}
+                              <span className="hidden sm:inline">{text('Statement', 'বিবরণী')}</span>
                             </Button>
                             {canManageAccts && (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                aria-label={text('Edit', 'সম্পাদনা')}
+                                title={text('Edit', 'সম্পাদনা')}
                                 data-edit-account-btn={acct.id}
                                 onClick={() => {
                                   setEditingAccount(acct);
                                   setAccountFormOpen(true);
                                 }}
-                                className="gap-1"
+                                className="gap-1 whitespace-nowrap"
                               >
                                 <Pencil className="size-3.5" aria-hidden="true" />
-                                {text('Edit', 'সম্পাদনা')}
+                                <span className="hidden sm:inline">{text('Edit', 'সম্পাদনা')}</span>
                               </Button>
                             )}
                           </div>
@@ -1023,7 +1027,7 @@ export function ConnectedFinanceWorkspace({
                             <TableHead>{text('Account', 'হিসাব')}</TableHead>
                             <TableHead>{text('Status', 'অবস্থা')}</TableHead>
                             <TableHead className="text-right">{text('Amount', 'টাকা')}</TableHead>
-                            <TableHead className="text-right">{text('Actions', 'কাজ')}</TableHead>
+                            <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Actions', 'কাজ')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1043,7 +1047,7 @@ export function ConnectedFinanceWorkspace({
                               <TableCell className="text-right font-semibold text-ink">
                                 {formatMinorBdt(p.amountMinor)}
                               </TableCell>
-                              <TableCell className="text-right">
+                              <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
                                 {p.status === 'POSTED' && canCustPay ? (
                                   <Button
                                     type="button"
@@ -1110,7 +1114,7 @@ export function ConnectedFinanceWorkspace({
                             <TableHead>{text('Account', 'হিসাব')}</TableHead>
                             <TableHead>{text('Status', 'অবস্থা')}</TableHead>
                             <TableHead className="text-right">{text('Amount', 'টাকা')}</TableHead>
-                            <TableHead className="text-right">{text('Actions', 'কাজ')}</TableHead>
+                            <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Actions', 'কাজ')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1130,7 +1134,7 @@ export function ConnectedFinanceWorkspace({
                               <TableCell className="text-right font-semibold text-ink">
                                 {formatMinorBdt(p.amountMinor)}
                               </TableCell>
-                              <TableCell className="text-right">
+                              <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
                                 {p.status === 'POSTED' && canSuppPay ? (
                                   <Button
                                     type="button"

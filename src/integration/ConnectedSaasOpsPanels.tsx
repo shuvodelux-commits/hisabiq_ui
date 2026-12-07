@@ -3,6 +3,7 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { AppSelect } from '../components/AppSelect';
 import { Badge } from '../components/Badge';
+import { TableScrollRegion } from '../components/Table';
 import {
   fetchSaasList,
   fetchSaasObject,
@@ -201,7 +202,7 @@ export function ConnectedSaasRefundsPanel() {
     <div className="space-y-4" data-saas-panel="refunds">
       <h1 className="text-lg font-semibold text-ink">Refunds</h1>
       {error && <div role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+      <TableScrollRegion scrollRegionLabel="Refund requests" className="rounded-xl border border-border bg-card shadow-card">
         <table data-erp-table="" className="w-full text-left text-[13px]">
           <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
             <tr>
@@ -209,7 +210,7 @@ export function ConnectedSaasRefundsPanel() {
               <th className="px-3 py-2">Amount</th>
               <th className="px-3 py-2">Method</th>
               <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2 text-right">Action</th>
+              <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -219,9 +220,9 @@ export function ConnectedSaasRefundsPanel() {
                 <td className="px-3 py-2">{formatBdt(asNum(r.amount_minor))}</td>
                 <td className="px-3 py-2">{asStr(r.method)}</td>
                 <td className="px-3 py-2"><Badge>{asStr(r.status)}</Badge></td>
-                <td className="px-3 py-2 text-right">
+                <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                   {asStr(r.status) === 'REQUESTED' && (
-                    <div className="inline-flex gap-1.5">
+                    <div className="inline-flex flex-nowrap gap-1.5 whitespace-nowrap">
                       <Button type="button" size="sm" onClick={() => void decide(asStr(r.id), 'COMPLETE')}>Complete</Button>
                       <Button type="button" size="sm" variant="outline" onClick={() => void decide(asStr(r.id), 'REJECT')}>Reject</Button>
                     </div>
@@ -231,7 +232,7 @@ export function ConnectedSaasRefundsPanel() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScrollRegion>
     </div>
   );
 }
@@ -319,7 +320,7 @@ export function ConnectedSaasTicketsPanel() {
     <div className="space-y-4" data-saas-panel="tickets">
       <h1 className="text-lg font-semibold text-ink">Support Tickets</h1>
       {error && <div role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger">{error}</div>}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+      <TableScrollRegion scrollRegionLabel="Support tickets" className="rounded-xl border border-border bg-card shadow-card">
         <table data-erp-table="" className="w-full text-left text-[13px]">
           <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
             <tr>
@@ -327,7 +328,7 @@ export function ConnectedSaasTicketsPanel() {
               <th className="px-3 py-2">Subject</th>
               <th className="px-3 py-2">Priority</th>
               <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2 text-right">Action</th>
+              <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -337,9 +338,9 @@ export function ConnectedSaasTicketsPanel() {
                 <td className="px-3 py-2">{asStr(r.subject)}</td>
                 <td className="px-3 py-2">{asStr(r.priority)}</td>
                 <td className="px-3 py-2"><Badge>{asStr(r.status)}</Badge></td>
-                <td className="px-3 py-2 text-right">
+                <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                   {asStr(r.status) !== 'RESOLVED' && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => void markStatus(asStr(r.id), 'RESOLVED')}>
+                    <Button type="button" size="sm" variant="outline" className="whitespace-nowrap" onClick={() => void markStatus(asStr(r.id), 'RESOLVED')}>
                       Resolve
                     </Button>
                   )}
@@ -348,7 +349,7 @@ export function ConnectedSaasTicketsPanel() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScrollRegion>
     </div>
   );
 }

@@ -761,7 +761,7 @@ export function ConnectedSalesWorkspace() {
                   <TableHead className="text-right">{text('Paid', 'পরিশোধিত')}</TableHead>
                   <TableHead className="text-right">{text('Due', 'বাকি')}</TableHead>
                   <TableHead>{text('Status', 'অবস্থা')}</TableHead>
-                  <TableHead className="text-right">{text('Action', 'অ্যাকশন')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">{text('Action', 'অ্যাকশন')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -811,12 +811,12 @@ export function ConnectedSalesWorkspace() {
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card pr-3 text-right">
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="gap-1"
+                          className="gap-1 whitespace-nowrap"
                           data-sales-open-detail={inv.id}
                           onClick={() => void openInvoiceDetail(inv.id)}
                         >

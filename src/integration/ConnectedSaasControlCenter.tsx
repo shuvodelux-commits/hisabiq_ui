@@ -30,6 +30,7 @@ import { Input } from '../components/Input';
 import { AppSelect } from '../components/AppSelect';
 import { Badge } from '../components/Badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/Dialog';
+import { TableScrollRegion } from '../components/Table';
 import {
   createSupportAccessRequest,
   fetchSaasAuditLog,
@@ -900,14 +901,14 @@ function SupportAccessQueuePanel({ operator }: { operator: SaasOperatorProfile }
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+      <TableScrollRegion scrollRegionLabel="Support access grants" className="rounded-xl border border-border bg-card shadow-card">
         <table data-erp-table="" className="w-full text-left text-[13px]">
           <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
             <tr>
               <th className="px-3 py-2">Business</th>
               <th className="px-3 py-2">Mode & Reason</th>
               <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2 text-right">Actions</th>
+              <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -922,9 +923,9 @@ function SupportAccessQueuePanel({ operator }: { operator: SaasOperatorProfile }
                   <div data-table-helper="" className="mt-1 text-[11px] text-ink-500">{r.reason}</div>
                 </td>
                 <td className="px-3 py-2"><Badge variant={statusVariant(r.status)}>{r.status}</Badge></td>
-                <td className="px-3 py-2 text-right">
+                <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                   {r.status === 'APPROVED' && (
-                    <div className="inline-flex gap-1.5">
+                    <div className="inline-flex flex-nowrap gap-1.5 whitespace-nowrap">
                       {r.staffId === operator.id && (
                         <Button type="button" size="sm" variant="outline" onClick={() => void handleMint(r.id)} data-mint-grant-btn={r.id}>
                           Mint Token
@@ -940,7 +941,7 @@ function SupportAccessQueuePanel({ operator }: { operator: SaasOperatorProfile }
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScrollRegion>
     </div>
   );
 }
