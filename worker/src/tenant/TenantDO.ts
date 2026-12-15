@@ -310,6 +310,27 @@ import {
   type DaybookDto,
   type GlobalSearchDto,
 } from './opsStore.ts';
+import {
+  assertReconciliationUploadPermission,
+  completeReconciliationTx,
+  confirmStatementTx,
+  listReconciliations,
+  readReconciliationFileMeta,
+  readReconciliationWorkspace,
+  recordUploadedStatementFileTx,
+  removeReconciliationMatchTx,
+  reopenReconciliationTx,
+  saveReconciliationMatchTx,
+  startReconciliationTx,
+  type ReconciliationFileMetaDto,
+} from './reconciliationStore.ts';
+import type {
+  ParsedStatementResult,
+  ReconciliationListDto,
+  ReconciliationStatus,
+  ReconciliationWorkspaceDto,
+  StatementPreviewDto,
+} from '../domain/reconciliationValidation.ts';
 
 export interface ProvisionTenantInput {
   tenantId: string;
@@ -5245,6 +5266,189 @@ export class TenantDO extends DurableObject<WorkerEnv> {
       this.assertTenantOwner(tenantId);
       const perms = this.getActorPermissionSet(actorId);
       return moveWarrantyClaimTx(this.warrantyCtx(), perms, actorId, claimId, operationId, body, testHooks);
+    });
+  }
+
+  // ==========================================================================
+  // Phase 7D-1 (MOD-014): Bank & MFS Reconciliation RPCs
+  // ==========================================================================
+
+  async listMoneyReconciliations(
+    tenantId: string,
+    actorId: string,
+    rawQuery: Record<string, string | undefined>,
+  ): Promise<RpcResult<ReconciliationListDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return listReconciliations(this.moneyCtx(), perms, rawQuery);
+    });
+  }
+
+  async readMoneyReconciliationWorkspace(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readReconciliationWorkspace(this.moneyCtx(), perms, reconciliationId);
+    });
+  }
+
+  async startMoneyReconciliation(
+    tenantId: string,
+    actorId: string,
+    operationId: string | null,
+    rawBody: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return startReconciliationTx(this.moneyCtx(), actorId, perms, operationId, rawBody, testHooks);
+    });
+  }
+
+  async assertMoneyReconciliationUploadPermission(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+  ): Promise<RpcResult<{ accountId: string; status: ReconciliationStatus; toDate: string }>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return assertReconciliationUploadPermission(this.moneyCtx(), perms, reconciliationId);
+    });
+  }
+
+  async recordUploadedMoneyStatementFile(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    input: {
+      fileId: string;
+      r2Key: string;
+      parsed: Omit<ParsedStatementResult, 'bytes'>;
+    },
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<StatementPreviewDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return recordUploadedStatementFileTx(this.moneyCtx(), actorId, perms, reconciliationId, input, testHooks);
+    });
+  }
+
+  async readMoneyReconciliationFileMeta(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    fileId: string,
+  ): Promise<RpcResult<ReconciliationFileMetaDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return readReconciliationFileMeta(this.moneyCtx(), perms, reconciliationId, fileId);
+    });
+  }
+
+  async confirmMoneyStatement(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    operationId: string | null,
+    rawBody: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return confirmStatementTx(this.moneyCtx(), actorId, perms, reconciliationId, operationId, rawBody, testHooks);
+    });
+  }
+
+  async saveMoneyReconciliationMatch(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    operationId: string | null,
+    rawBody: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return saveReconciliationMatchTx(
+        this.moneyCtx(),
+        actorId,
+        perms,
+        reconciliationId,
+        operationId,
+        rawBody,
+        testHooks,
+      );
+    });
+  }
+
+  async removeMoneyReconciliationMatch(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    matchId: string,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(() => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return removeReconciliationMatchTx(this.moneyCtx(), actorId, perms, reconciliationId, matchId, testHooks);
+    });
+  }
+
+  async completeMoneyReconciliation(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    operationId: string | null,
+    rawBody: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return completeReconciliationTx(
+        this.moneyCtx(),
+        actorId,
+        perms,
+        reconciliationId,
+        operationId,
+        rawBody,
+        testHooks,
+      );
+    });
+  }
+
+  async reopenMoneyReconciliation(
+    tenantId: string,
+    actorId: string,
+    reconciliationId: string,
+    operationId: string | null,
+    rawBody: Record<string, unknown>,
+    testHooks?: { failBeforeCommit?: boolean },
+  ): Promise<RpcResult<ReconciliationWorkspaceDto>> {
+    return this.runRpc(async () => {
+      this.assertTenantOwner(tenantId);
+      const perms = this.getActorPermissionSet(actorId);
+      return reopenReconciliationTx(
+        this.moneyCtx(),
+        actorId,
+        perms,
+        reconciliationId,
+        operationId,
+        rawBody,
+        testHooks,
+      );
     });
   }
 

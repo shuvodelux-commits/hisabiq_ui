@@ -330,7 +330,7 @@ export function requirePerm(perms: ReadonlySet<PermissionCode>, perm: Permission
   }
 }
 
-function canViewAccountType(perms: ReadonlySet<PermissionCode>, type: MoneyAccountType): boolean {
+export function canViewAccountType(perms: ReadonlySet<PermissionCode>, type: MoneyAccountType): boolean {
   if (hasPerm(perms, 'money.account.manage')) return true;
   if (type === 'CASH') return hasPerm(perms, 'cash.account.view');
   return hasPerm(perms, 'bank.account.view');
