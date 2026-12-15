@@ -1751,7 +1751,7 @@ describe('Phase 7C-1 (MOD-013): Warranty Claims, Loaners, Permanent Replacement 
       };
     }>('POST', '/api/v1/backup/export', fx.token, {});
     expect(exp13.status, `exp13: ${JSON.stringify(exp13.json)}`).toBe(200);
-    expect(exp13.json.data.archive.payload.schemaVersion).toBe(13);
+    expect(exp13.json.data.archive.payload.schemaVersion).toBe(TENANT_MIGRATIONS.length);
 
     const resetRes = await apiJson('POST', '/api/v1/backup/reset', fx.token, {
       currentPassword: fx.password,

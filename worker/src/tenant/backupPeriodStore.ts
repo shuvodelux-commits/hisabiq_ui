@@ -11,7 +11,7 @@ import { ensureDefaultExpenseCategories } from './expenseStore.ts';
  * Versioned SHA-256 Backup/Inspect/Restore/Reset, and Daily Usage Telemetry Store.
  */
 
-export const CURRENT_SCHEMA_VERSION = 13;
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export interface PeriodActor {
   userId: string;
@@ -178,6 +178,10 @@ export const BACKUP_TABLES_PARENT_FIRST = [
   'expense_payments',
   'stock_movements',
   'accounting_periods',
+  'account_reconciliations',
+  'bank_statement_files',
+  'statement_lines',
+  'reconciliation_matches',
   'recycle_bin_entries',
   'offline_devices',
   'offline_device_users',
@@ -194,6 +198,10 @@ const BACKUP_TABLE_SET = new Set<string>(BACKUP_TABLES_PARENT_FIRST);
  * backup_history, and backup_secret_hash.
  */
 const RESET_WIPE_TABLES_CHILD_FIRST = [
+  'reconciliation_matches',
+  'statement_lines',
+  'bank_statement_files',
+  'account_reconciliations',
   'warranty_claim_events',
   'warranty_claims',
   'inventory_units',
@@ -254,6 +262,7 @@ const RESET_SEQUENCE_KEYS = [
   'inv_seq',
   'qt_seq',
   'wrn_seq',
+  'rec_seq',
   'sr_seq',
   'po_seq',
   'pr_seq',
@@ -858,6 +867,7 @@ export function restoreTenantSnapshotTx(
     );
     sql.exec(`INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('qt_seq', '0')`);
     sql.exec(`INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('wrn_seq', '0')`);
+    sql.exec(`INSERT OR IGNORE INTO tenant_meta (key, value) VALUES ('rec_seq', '0')`);
   }
 
   const nowIso = new Date().toISOString();

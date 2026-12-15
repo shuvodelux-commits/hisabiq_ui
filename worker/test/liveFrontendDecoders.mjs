@@ -75,3 +75,8 @@ export {
   decodeWarrantyClaimList,
   decodeWarrantyClaimDetailEnvelope,
 } from '../../src/integration/warranty.ts';
+export {
+  decodeReconciliationListEnvelope,
+  decodeReconciliationWorkspaceEnvelope,
+  decodeStatementPreviewEnvelope,
+} from '../../src/integration/reconciliation.ts';

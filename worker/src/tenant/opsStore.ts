@@ -925,6 +925,16 @@ export interface GlobalSearchDto {
     claimDate: string;
     status: string;
   }>;
+  reconciliations: Array<{
+    id: string;
+    number: string;
+    accountId: string;
+    accountName: string;
+    accountType: string;
+    fromDate: string;
+    toDate: string;
+    status: string;
+  }>;
 }
 
 export function runGlobalSearch(
@@ -945,6 +955,7 @@ export function runGlobalSearch(
     expenses: [],
     quotations: [],
     warrantyClaims: [],
+    reconciliations: [],
   };
 
   if (permissions.has('catalog.product.view')) {
@@ -1196,6 +1207,56 @@ export function runGlobalSearch(
         serialNo: w.serial_no,
         claimDate: w.claim_date,
         status: w.status,
+      }));
+  }
+
+  const canManageMoney = permissions.has('money.account.manage');
+  const canViewCash = canManageMoney || permissions.has('cash.account.view');
+  const canViewBank = canManageMoney || permissions.has('bank.account.view');
+  if (canViewCash || canViewBank) {
+    const allowedAccountTypes: string[] = [];
+    if (canViewCash) allowedAccountTypes.push('CASH');
+    if (canViewBank) allowedAccountTypes.push('BANK', 'MFS');
+    const typePlaceholders = allowedAccountTypes.map(() => '?').join(', ');
+    result.reconciliations = ctx.sql
+      .exec<{
+        id: string;
+        number: string;
+        account_id: string;
+        account_name: string;
+        account_type: string;
+        from_date: string;
+        to_date: string;
+        status: string;
+      }>(
+        `SELECT ar.id, ar.number, ar.account_id, ma.name AS account_name, ma.type AS account_type,
+                ar.from_date, ar.to_date, ar.status
+         FROM account_reconciliations ar
+         JOIN money_accounts ma ON ma.id = ar.account_id
+         WHERE ma.type IN (${typePlaceholders})
+           AND (
+             LOWER(ar.number) LIKE ? ESCAPE '\\'
+             OR LOWER(ma.name) LIKE ? ESCAPE '\\'
+             OR LOWER(COALESCE(ar.note, '')) LIKE ? ESCAPE '\\'
+           )
+         ORDER BY ar.to_date DESC, ar.id DESC
+         LIMIT ?`,
+        ...allowedAccountTypes,
+        like,
+        like,
+        like,
+        limit,
+      )
+      .toArray()
+      .map((r) => ({
+        id: r.id,
+        number: r.number,
+        accountId: r.account_id,
+        accountName: r.account_name,
+        accountType: r.account_type,
+        fromDate: r.from_date,
+        toDate: r.to_date,
+        status: r.status,
       }));
   }
 

@@ -336,6 +336,16 @@ export declare function decodeGlobalSearchEnvelope(raw: unknown): {
       status: string;
       claimDate: string;
     }>;
+    reconciliations?: Array<{
+      id: string;
+      number: string;
+      accountId: string;
+      accountName: string;
+      accountType: string;
+      fromDate: string;
+      toDate: string;
+      status: string;
+    }>;
   };
 };
 export declare function decodeQuotationList(raw: unknown): {
@@ -434,6 +444,146 @@ export declare function decodeWarrantyClaimDetailEnvelope(raw: unknown): {
     status: string;
     version: number;
     events: Array<Record<string, unknown>>;
+  };
+};
+export declare function decodeReconciliationListEnvelope(raw: unknown): {
+  data: {
+    rows: Array<{
+      id: string;
+      number: string;
+      accountId: string;
+      accountName: string;
+      accountType: string;
+      fromDate: string;
+      toDate: string;
+      status: string;
+      differenceMinor: number | null;
+      completedAt: string | null;
+      version: number;
+    }>;
+    page: { nextCursor: string | null; hasMore: boolean };
+  };
+};
+export declare function decodeReconciliationWorkspaceEnvelope(raw: unknown): {
+  data: {
+    id: string;
+    number: string;
+    accountId: string;
+    accountName: string;
+    accountType: string;
+    fromDate: string;
+    toDate: string;
+    status: string;
+    note: string | null;
+    completedAt: string | null;
+    completedByName: string | null;
+    reopenedAt: string | null;
+    reopenedByName: string | null;
+    reopenReason: string | null;
+    version: number;
+    files: Array<{
+      fileId: string;
+      fileName: string;
+      mimeType: string;
+      sha256Hex: string;
+      parseStatus: string;
+      byteSize: number;
+      importedAt: string | null;
+      uploadedAt: string;
+    }>;
+    ledgerRows: Array<{
+      journalLineId: string;
+      businessDate: string;
+      createdAt: string;
+      sourceType: string;
+      sourceNumber: string;
+      documentType: string | null;
+      documentId: string | null;
+      documentVersion: number | null;
+      description: string;
+      reference: string | null;
+      amountMinor: number;
+      matchId: string | null;
+      matchState: string | null;
+      statementLineId: string | null;
+    }>;
+    statementRows: Array<{
+      statementLineId: string;
+      lineNo: number;
+      businessDate: string;
+      description: string;
+      reference: string | null;
+      amountMinor: number;
+      balanceMinor: number | null;
+      editedByUser: boolean;
+      matchId: string | null;
+      matchState: string | null;
+      journalLineId: string | null;
+    }>;
+    suggestions: Array<{
+      journalLineId: string;
+      statementLineId: string;
+      score: number;
+      reasons: Array<{ label: string; detail: string; ok: boolean }>;
+    }>;
+    conflicts: Array<{
+      journalLineId: string;
+      statementLineId: string;
+      reference: string;
+      ledgerAmountMinor: number;
+      statementAmountMinor: number;
+    }>;
+    summary: {
+      statementOpeningMinor: number | null;
+      statementClosingMinor: number | null;
+      bookOpeningMinor: number;
+      bookClosingMinor: number;
+      reconciledBalanceMinor: number;
+      differenceMinor: number;
+      autoMatched: number;
+      manualMatched: number;
+      suggested: number;
+      statementOnly: number;
+      ledgerOnly: number;
+      outstanding: number;
+      ignored: number;
+      conflicts: number;
+      needsReview: number;
+      blockers: string[];
+    };
+    changedSinceCompletion: Array<{
+      journalLineId: string;
+      changeKind: 'ADDED' | 'REMOVED';
+      businessDate: string;
+      sourceType: string;
+      sourceNumber: string;
+      amountMinor: number;
+    }>;
+  };
+};
+export declare function decodeStatementPreviewEnvelope(raw: unknown): {
+  data: {
+    reconciliationId: string;
+    fileId: string;
+    fileName: string;
+    mimeType: string;
+    sha256Hex: string;
+    byteSize: number;
+    parseStatus: string;
+    fromDate: string | null;
+    toDate: string | null;
+    openingBalanceMinor: number | null;
+    closingBalanceMinor: number | null;
+    lines: Array<{
+      lineNo: number;
+      businessDate: string;
+      description: string;
+      reference: string | null;
+      amountMinor: number;
+      balanceMinor: number | null;
+      editedByUser: boolean;
+    }>;
+    problems: Array<{ lineNo: number | null; code: string; message: string }>;
   };
 };
 

@@ -26,6 +26,7 @@ import { createSecurityRoutes } from './security/routes.ts';
 import { createRecoveryRoutes } from './recovery/routes.ts';
 import { createOfflineRoutes } from './offline/routes.ts';
 import { createQuotationRoutes } from './quotations/routes.ts';
+import { createReconciliationRoutes } from './reconciliation/routes.ts';
 import { createWarrantyRoutes } from './warranty/routes.ts';
 
 export { TenantDO } from './tenant/TenantDO.ts';
@@ -61,6 +62,7 @@ app.route('/', createSecurityRoutes());
 app.route('/', createRecoveryRoutes());
 app.route('/', createOfflineRoutes());
 app.route('/', createQuotationRoutes());
+app.route('/', createReconciliationRoutes());
 app.route('/', createWarrantyRoutes());
 app.route('/', createSaasAuthRoutes());
 app.route('/', createSaasCommerceRoutes());

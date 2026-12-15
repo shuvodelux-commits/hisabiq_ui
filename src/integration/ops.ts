@@ -188,6 +188,16 @@ export interface ServerGlobalSearch {
     claimDate: string;
     status: string;
   }>;
+  reconciliations?: Array<{
+    id: string;
+    number: string;
+    accountId: string;
+    accountName: string;
+    accountType: string;
+    fromDate: string;
+    toDate: string;
+    status: string;
+  }>;
 }
 
 export interface DaybookQuery {
@@ -211,7 +221,7 @@ export interface AuditLedgerQuery {
 
 export interface ConnectedSearchOption {
   id: string;
-  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense' | 'Quotation' | 'Warranty';
+  kind: 'Product' | 'Party' | 'Sale' | 'Purchase' | 'Expense' | 'Quotation' | 'Warranty' | 'Reconciliation';
   kindBn: string;
   label: string;
   helper: string;
@@ -236,7 +246,10 @@ export function hasAnyGlobalSearchAccess(permissions: readonly string[]): boolea
     permissions.includes('party.vendor.view') ||
     permissions.includes('sale.invoice.view') ||
     permissions.includes('purchase.bill.view') ||
-    permissions.includes('expense.record.view')
+    permissions.includes('expense.record.view') ||
+    permissions.includes('cash.account.view') ||
+    permissions.includes('bank.account.view') ||
+    permissions.includes('money.account.manage')
   );
 }
 
@@ -602,6 +615,26 @@ export function decodeGlobalSearchEnvelope(raw: unknown): { data: ServerGlobalSe
             };
           })()
         : {}),
+      ...('reconciliations' in d
+        ? (() => {
+            if (!Array.isArray(d.reconciliations)) bad('search.reconciliations must be an array');
+            return {
+              reconciliations: d.reconciliations.map((item, idx) => {
+                const r = asObj(item, `search.reconciliations[${idx}]`);
+                return {
+                  id: asNonEmptyStr(r.id, `reconciliations[${idx}].id`),
+                  number: asNonEmptyStr(r.number, `reconciliations[${idx}].number`),
+                  accountId: asNonEmptyStr(r.accountId, `reconciliations[${idx}].accountId`),
+                  accountName: asNonEmptyStr(r.accountName, `reconciliations[${idx}].accountName`),
+                  accountType: asNonEmptyStr(r.accountType, `reconciliations[${idx}].accountType`),
+                  fromDate: asDateStr(r.fromDate, `reconciliations[${idx}].fromDate`),
+                  toDate: asDateStr(r.toDate, `reconciliations[${idx}].toDate`),
+                  status: asNonEmptyStr(r.status, `reconciliations[${idx}].status`),
+                };
+              }),
+            };
+          })()
+        : {}),
     },
   };
 }
@@ -768,6 +801,17 @@ export function mapGlobalSearchToOptions(data: ServerGlobalSearch): ConnectedSea
       label: `${w.number} · ${w.productName}`,
       helper: [w.customerName, w.serialNo, w.claimDate, w.status].filter(Boolean).join(' · '),
       path: `/app/warranty?claim=${encodeURIComponent(w.id)}`,
+    });
+  }
+
+  for (const r of data.reconciliations ?? []) {
+    items.push({
+      id: r.id,
+      kind: 'Reconciliation',
+      kindBn: 'রিকনসিলিয়েশন',
+      label: `${r.number} · ${r.accountName}`,
+      helper: `${r.fromDate} → ${r.toDate} · ${r.status}`,
+      path: `/app/reconciliation?id=${encodeURIComponent(r.id)}`,
     });
   }
 
