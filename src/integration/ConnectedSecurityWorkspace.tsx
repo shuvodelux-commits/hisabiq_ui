@@ -3,6 +3,7 @@ import { KeyRound, LogOut, MonitorSmartphone, RefreshCw, ShieldCheck } from 'luc
 import { Badge } from '../components/Badge';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
+import { TableScrollRegion } from '../components/Table';
 import { useSession } from './SessionProvider.tsx';
 import {
   changeSecurityPassword,
@@ -243,14 +244,14 @@ export function ConnectedSecurityWorkspace() {
             </Button>
           )}
         </div>
-        <div className="overflow-x-auto">
+        <TableScrollRegion scrollRegionLabel="Active sessions">
           <table data-erp-table="" className="w-full text-left text-[13px]">
             <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
               <tr>
                 <th className="px-3 py-2">Device</th>
                 <th className="px-3 py-2">Started</th>
                 <th className="px-3 py-2">Last Active</th>
-                <th className="px-3 py-2 text-right">Action</th>
+                <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border" data-security-sessions-body="">
@@ -280,12 +281,13 @@ export function ConnectedSecurityWorkspace() {
                     </td>
                     <td className="px-3 py-2 text-ink">{formatTs(sess.startedAt)}</td>
                     <td className="px-3 py-2 text-ink">{formatTs(sess.lastActiveAt)}</td>
-                    <td className="px-3 py-2 text-right">
+                    <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                       {!isSupport && !sess.isCurrent ? (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
+                          className="whitespace-nowrap"
                           onClick={() => void handleRevokeOne(sess.familyId)}
                           disabled={busy !== null}
                           data-security-revoke-btn={sess.familyId}
@@ -293,7 +295,7 @@ export function ConnectedSecurityWorkspace() {
                           {busy === `revoke:${sess.familyId}` ? 'Revoking…' : 'Revoke'}
                         </Button>
                       ) : (
-                        <span data-table-helper="" className="text-[11px] text-ink-500">
+                        <span data-table-helper="" className="whitespace-nowrap text-[11px] text-ink-500">
                           {sess.isCurrent ? 'This device' : 'Read-only'}
                         </span>
                       )}
@@ -303,7 +305,7 @@ export function ConnectedSecurityWorkspace() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableScrollRegion>
       </section>
 
       {/* Password & Quick PIN Cards */}

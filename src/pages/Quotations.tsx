@@ -250,7 +250,7 @@ export function Quotations(){
     <Table><TableHeader><TableRow>
      <TableHead>{ql('Quote')}</TableHead><TableHead>{ql('Customer')}</TableHead><TableHead>{ql('Date / expiry')}</TableHead>
      <TableHead className="text-right">{ql("Items")}</TableHead><TableHead className="text-right">{ql("Total")}</TableHead>
-     <TableHead>{ql("Status")}</TableHead><TableHead>{ql("Actions")}</TableHead>
+     <TableHead>{ql("Status")}</TableHead><TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 bg-card pr-3 text-right text-xs">{ql("Actions")}</TableHead>
     </TableRow></TableHeader>
     <TableBody>{filtered.map(q=>{
      const currentStatus=quoteDisplayStatus(q);
@@ -261,9 +261,9 @@ export function Quotations(){
       <TableCell className="text-right">{q.lines.length}</TableCell>
       <TableCell className="text-right font-semibold">{taka(quoteTotal(q))}</TableCell>
       <TableCell><StatusBadge tone={statusTone[currentStatus]}>{ql(currentStatus)}</StatusBadge></TableCell>
-      <TableCell><div className="flex items-center gap-1">
-       <Button size="sm" variant="outline" onClick={()=>setDetailId(q.id)}><FileText className="size-3.5"/> {ql("View")}</Button>
-       <Button size="sm" variant="outline" onClick={()=>duplicate(q)} aria-label={ql('Duplicate')+' '+q.number}><Copy className="size-3.5"/></Button>
+      <TableCell data-erp-action-col="" className="sticky right-0 z-10 bg-card py-1.5 pr-3 text-right"><div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
+       <Button size="sm" variant="outline" className="whitespace-nowrap" onClick={()=>setDetailId(q.id)}><FileText className="size-3.5"/> {ql("View")}</Button>
+       <Button size="sm" variant="outline" className="shrink-0" onClick={()=>duplicate(q)} aria-label={ql('Duplicate')+' '+q.number} title={ql('Duplicate')+' '+q.number}><Copy className="size-3.5"/></Button>
       </div></TableCell>
      </TableRow>;
     })}</TableBody></Table>

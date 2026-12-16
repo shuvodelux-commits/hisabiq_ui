@@ -540,7 +540,7 @@ function ConnectedPurchasesRead() {
                       <TableHead className="hidden h-9 text-right text-xs md:table-cell">{text('Paid', 'পরিশোধ')}</TableHead>
                       <TableHead className="hidden h-9 text-right text-xs md:table-cell">{text('Due', 'বাকি')}</TableHead>
                       <TableHead className="hidden h-9 text-xs lg:table-cell">{text('Status', 'অবস্থা')}</TableHead>
-                      <TableHead className="h-9 text-right text-xs">{text('Action', 'কাজ')}</TableHead>
+                      <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-12 bg-card pl-0 pr-3 text-right text-xs">{text('Action', 'কাজ')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -557,7 +557,7 @@ function ConnectedPurchasesRead() {
                         <TableCell className="hidden py-2 text-right md:table-cell">{purchaseMoney(row.paidMinor)}</TableCell>
                         <TableCell className="hidden py-2 text-right md:table-cell">{purchaseMoney(row.dueMinor)}</TableCell>
                         <TableCell className="hidden py-2 lg:table-cell"><Settlement row={row} /></TableCell>
-                        <TableCell className="py-2 pr-3 text-right">
+                        <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-12 bg-card py-2 pl-0 pr-3 text-right">
                           <Button type="button" variant="ghost" size="sm"
                             aria-label={text('View bill', 'বিল দেখুন') + ' ' + row.number}
                             onClick={() => setSelected({ identity, id: row.id })}>
@@ -829,7 +829,7 @@ function PreviewPurchases() {
                   <TableHead className="hidden h-9 text-right text-xs xl:table-cell">{text('Paid','পরিশোধ')}</TableHead>
                   <TableHead className="hidden h-9 text-right text-xs md:table-cell">{text('Due','দেনা')}</TableHead>
                   <TableHead className="hidden h-9 text-xs md:table-cell">{text('Status','অবস্থা')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-12 bg-card pl-0 pr-3 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-12 bg-card pl-0 pr-3 text-right text-xs">{text('Action','কাজ')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -867,7 +867,7 @@ function PreviewPurchases() {
                         {position(p).due > 0 ? taka(position(p).due) : '—'}
                       </TableCell>
                       <TableCell className="hidden py-2 md:table-cell"><PayStatus total={position(p).total} paid={position(p).paid} /></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-12 bg-card py-2 pl-0 pr-3 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-12 bg-card py-2 pl-0 pr-3 text-right">
                         <div onClick={e=>e.stopPropagation()}>
                           <FloatingPanel label={`${pl("Actions for")} ${p.ref}`} width={190}
                             trigger={({open,toggle})=><ActionMenuTrigger onClick={toggle}
@@ -992,7 +992,7 @@ function PreviewPurchases() {
                   <TableHead className="h-9 text-xs" >{text('Supplier','সরবরাহকারী')}</TableHead>
                   <TableHead className="h-9 text-xs">{pl('Returned items')}</TableHead>
                   <TableHead className="h-9 text-xs">{pl('Refund method')}</TableHead>
-                  <TableHead className="h-9 pr-4 text-right text-xs">{pl('Amount')}</TableHead><TableHead>{text('Actions','কাজ')}</TableHead>
+                  <TableHead className="h-9 pr-4 text-right text-xs">{pl('Amount')}</TableHead><TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-12 bg-card pr-2 text-right text-xs">{text('Actions','কাজ')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1008,7 +1008,7 @@ function PreviewPurchases() {
                     <TableCell className="py-2">
                       <StatusBadge tone={item.method === 'Cash refund' ? 'success' : 'neutral'}>{purchaseReturnMethod(language,item.method)}</StatusBadge>
                     </TableCell>
-                    <TableCell className="py-2 pr-4 text-right font-medium">{taka(item.amount)}</TableCell><TableCell><RowActionMenu label={text('Actions for','কাজ')+' '+item.id}>{()=> <SourceDeleteAction reason="Purchase return reversal is not connected. Supplier credit/refund allocations and stock must be reviewed together."/>}</RowActionMenu></TableCell>
+                    <TableCell className="py-2 pr-4 text-right font-medium">{taka(item.amount)}</TableCell><TableCell data-erp-action-col="" className="sticky right-0 z-10 w-12 bg-card py-1.5 pr-2 text-right"><RowActionMenu label={text('Actions for','কাজ')+' '+item.id}>{()=> <SourceDeleteAction reason="Purchase return reversal is not connected. Supplier credit/refund allocations and stock must be reviewed together."/>}</RowActionMenu></TableCell>
                   </TableRow>
                 ))}
               </TableBody>

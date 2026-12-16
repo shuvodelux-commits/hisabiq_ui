@@ -280,7 +280,7 @@ export function Expenses() {
                   <TableHead className="h-9 text-xs">{text('Reference','রেফারেন্স')}</TableHead>
                   <TableHead className="h-9 text-right text-xs">{text('Amount','টাকা')}</TableHead>
                   <TableHead className="h-9 text-xs" >{text('Status','অবস্থা')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -318,7 +318,7 @@ export function Expenses() {
                       <TableCell className="py-2 text-ink-500">—</TableCell>
                       <TableCell className="py-2 text-right font-medium">{taka(expense.amount)}</TableCell>
                       <TableCell className="py-2"><StatusBadge tone={expense.recordStatus === 'Deleted' ? 'neutral' : 'success'} dot>{expense.recordStatus === 'Deleted' ? text('Cancelled','বাতিল') : text('Active','চালু')}</StatusBadge></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card px-2 py-1.5 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card px-2 py-1.5 text-right">
                         <div onClick={event => event.stopPropagation()}>
                           <FloatingPanel label={`${text('Actions for','কাজের তালিকা:')} ${expense.ref}`} width={190} trigger={({toggle,open:expanded}) => <ActionMenuTrigger onClick={toggle} expanded={expanded} label={`${text('Actions for','কাজের তালিকা:')} ${expense.ref}`} />}>
                             {close => <ActionMenuList>
@@ -364,7 +364,7 @@ export function Expenses() {
                   <TableHead className="h-9 text-xs">{text('Description','বিবরণ')}</TableHead>
                   <TableHead className="h-9 text-right text-xs">{text('Active total','চালু খরচের মোট')}</TableHead>
                   <TableHead className="h-9 text-xs" >{text('Status','অবস্থা')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -376,7 +376,7 @@ export function Expenses() {
                       <TableCell className="py-2 text-ink-500">{text("Operating expense category","দোকানের খরচের ধরন")}</TableCell>
                       <TableCell className="py-2 text-right">{amount ? taka(amount) : '—'}</TableCell>
                       <TableCell className="py-2"><StatusBadge tone={active ? 'success' : 'neutral'} dot>{text(active ? 'Active' : 'Inactive',active ? 'চালু' : 'বন্ধ')}</StatusBadge></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card px-2 py-1.5 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card px-2 py-1.5 text-right">
                         <FloatingPanel label={text('Actions for category','খরচের ধরন পরিচালনা:') + ' ' + category} width={190}
                           trigger={({toggle,open:expanded}) => <ActionMenuTrigger expanded={expanded} onClick={toggle} label={text('Actions for category','খরচের ধরন পরিচালনা:') + ' ' + category} />}>
                           {close => <ActionMenuList>
@@ -419,7 +419,7 @@ export function Expenses() {
                   <TableHead className="h-9 text-xs">{text('Last used','শেষ ব্যবহার')}</TableHead>
                   <TableHead className="h-9 text-right text-xs">{text('Total paid','মোট দেওয়া')}</TableHead>
                   <TableHead className="h-9 text-xs" >{text('Status','অবস্থা')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card px-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -434,7 +434,7 @@ export function Expenses() {
                       <TableCell className="py-2 text-ink-500">{payee.lastUsed}</TableCell>
                       <TableCell className="py-2 text-right">{paid ? taka(paid) : '—'}</TableCell>
                       <TableCell className="py-2"><StatusBadge tone={payee.active ? 'success' : 'neutral'} dot>{text(payee.active ? 'Active' : 'Inactive',payee.active ? 'চালু' : 'বন্ধ')}</StatusBadge></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card px-2 py-1.5 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card px-2 py-1.5 text-right">
                         <FloatingPanel label={text('Actions for payee','প্রাপকের কাজের তালিকা:') + ' ' + payee.name} width={190}
                           trigger={({toggle,open:expanded}) => <ActionMenuTrigger expanded={expanded} onClick={toggle} label={text('Actions for payee','প্রাপকের কাজের তালিকা:') + ' ' + payee.name} />}>
                           {close => <ActionMenuList>

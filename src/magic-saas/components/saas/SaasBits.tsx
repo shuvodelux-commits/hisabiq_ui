@@ -162,8 +162,8 @@ export function Denied({ what, role }: { what: string; role: string }) {
 export const th = 'h-10 whitespace-nowrap bg-ink-50 px-3 text-left align-middle text-xs font-medium text-ink-500 first:pl-4 last:pr-4';
 export const td = 'px-3 py-2.5 align-middle first:pl-4 last:pr-4';
 /** Sticky right "Action" column (Audit Ledger): always reachable while the table scrolls sideways. */
-export const thAction = 'sticky right-0 z-10 h-10 w-14 whitespace-nowrap border-l border-ink-100 bg-ink-50 pr-2 pl-2 text-right align-middle text-xs font-medium text-ink-500';
-export const tdAction = 'sticky right-0 z-10 w-14 border-l border-ink-100 bg-card py-1.5 pl-2 pr-2 text-right align-middle';
+export const thAction = 'sticky right-0 z-10 h-10 w-14 whitespace-nowrap bg-ink-50 pr-2 pl-2 text-right align-middle text-xs font-medium text-ink-500';
+export const tdAction = 'sticky right-0 z-10 w-14 bg-card py-1.5 pl-2 pr-2 text-right align-middle';
 
 export function EmptyRow({ cols, text }: { cols: number; text: string }) {
   return (

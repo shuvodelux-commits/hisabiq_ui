@@ -1847,7 +1847,8 @@
       "file": "src/components/Table.tsx",
       "kind": "component",
       "exports": [
-        "Table"
+        "Table",
+        "TableScrollRegion"
       ],
       "reexports": []
     },

@@ -97,7 +97,7 @@ export function RowActions({
     nodes[next]?.focus();
   };
   return <>
-      <button ref={trigger} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} title="Actions" onClick={() => setOpen(v => !v)} className={`inline-flex size-9 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${open ? 'bg-ink-50 text-ink' : ''}`}>
+      <button ref={trigger} type="button" data-action-menu-trigger="" data-erp-row-action-btn="" aria-label={label} aria-haspopup="menu" aria-expanded={open} title={label} onClick={() => setOpen(v => !v)} className={`inline-flex size-9 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''}`}>
         <MoreHorizontal className="size-4" aria-hidden="true" />
       </button>
       {typeof document !== 'undefined' && createPortal(<AnimatePresence>

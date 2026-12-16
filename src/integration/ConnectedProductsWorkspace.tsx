@@ -830,7 +830,7 @@ export function ConnectedProductsWorkspace() {
                   <TableHead className="h-9 text-right text-xs">{text('Selling', 'বিক্রয়মূল্য')}</TableHead>
                   <TableHead className="h-9 text-xs">{text('Status', 'অবস্থা')}</TableHead>
                   {(canManageProducts || canAdjustStock) && (
-                    <TableHead className="h-9 text-right text-xs">{text('Actions', 'কাজ')}</TableHead>
+                    <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 bg-card pr-2 text-right text-xs">{text('Actions', 'কাজ')}</TableHead>
                   )}
                 </TableRow>
               </TableHeader>
@@ -914,7 +914,7 @@ export function ConnectedProductsWorkspace() {
                         </StatusBadge>
                       </TableCell>
                       {(canManageProducts || canAdjustStock) && (
-                        <TableCell className="py-2 text-right">
+                        <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 bg-card py-2 pr-2 text-right">
                           <FloatingPanel
                             label={`${text('Actions for', 'কাজ')} ${product.name}`}
                             width={210}
@@ -924,8 +924,14 @@ export function ConnectedProductsWorkspace() {
                                 variant="ghost"
                                 size="icon"
                                 onClick={toggle}
+                                data-action-menu-trigger=""
+                                data-erp-row-action-btn=""
+                                title={`${text('Actions for', 'কাজ')} ${product.name}`}
                                 aria-expanded={open}
                                 aria-label={`${text('Actions for', 'কাজ')} ${product.name}`}
+                                className={`text-ink-500 hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${
+                                  open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''
+                                }`}
                               >
                                 <MoreHorizontal className="size-4" aria-hidden="true" />
                               </Button>

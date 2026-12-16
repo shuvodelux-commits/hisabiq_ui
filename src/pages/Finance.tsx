@@ -990,7 +990,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                   <TableHead className="hidden h-9 text-xs lg:table-cell">{text('Account','হিসাব')}</TableHead>
                   <TableHead className="h-9 w-[112px] pr-1 text-right text-xs sm:w-[128px] lg:w-auto lg:pr-2">{text('Amount','টাকা')}</TableHead>
                   <TableHead className="hidden h-9 text-xs lg:table-cell">{text('Status','অবস্থা')}</TableHead>
-                  <TableHead className="sticky right-0 z-10 h-9 w-[44px] border-l border-border bg-card px-1 text-right text-xs lg:w-14 lg:pr-2"><span className="sr-only lg:not-sr-only">{text('Action','কাজ')}</span></TableHead>
+                  <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-[44px] bg-card px-1 text-right text-xs lg:w-14 lg:pr-2"><span className="sr-only lg:not-sr-only">{text('Action','কাজ')}</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1016,7 +1016,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                       <span data-finance-loans-status="" className="mt-0.5 block text-[10.5px] font-normal text-ink-500 lg:hidden">{financeLabel(language,item.status)}</span>
                     </TableCell>
                     <TableCell className="hidden py-2 lg:table-cell"><StatusBadge tone={transactionTone(item)} dot>{financeLabel(language,item.status)}</StatusBadge></TableCell>
-                    <TableCell className="sticky right-0 z-10 w-[44px] border-l border-border bg-card px-1 py-1 text-right lg:w-14 lg:py-1.5 lg:pr-2">
+                    <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-[44px] bg-card px-1 py-1 text-right lg:w-14 lg:py-1.5 lg:pr-2">
                       <RowActionMenu label={text('Actions for','কাজ') + ' ' + item.id}>
                         {close => <>
                           <ActionMenuItem icon={Eye} onClick={() => { close(); openTransactionActions(item, 'view'); }}>{text('View transaction','লেনদেন দেখুন')}</ActionMenuItem>
@@ -1143,7 +1143,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                     <TableHead className="h-9 text-xs">{text('To','যে হিসাবে')}</TableHead>
                     <TableHead className="h-9 text-right text-xs">{text('Amount','টাকা')}</TableHead>
                     <TableHead className="h-9 text-xs">{text('Status','অবস্থা')}</TableHead>
-                    <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                    <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1157,7 +1157,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                       <TableCell className="py-2">{transferAccountLabel(item, 'to', accounts)}</TableCell>
                       <TableCell className="py-2 text-right font-semibold">{taka(item.amount)}</TableCell>
                       <TableCell className="py-2"><StatusBadge tone={item.status === 'Completed' ? 'success' : 'neutral'} dot>{financeLabel(language,item.status)}</StatusBadge></TableCell>
-                      <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card py-1.5 pr-2 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-1.5 pr-2 text-right">
                         <RowActionMenu label={text('Actions for','কাজ') + ' ' + item.id}>
                           {close => <>
                             <ActionMenuItem icon={Eye} onClick={() => { close(); openTransferActions(item, 'view'); }}>{text('View transfer','ট্রান্সফার দেখুন')}</ActionMenuItem>
@@ -1198,7 +1198,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                     <TableHead className="h-9 text-xs">{text('Money account','টাকার হিসাব')}</TableHead>
                     <TableHead className="h-9 text-right text-xs">{text('Amount','টাকা')}</TableHead>
                     <TableHead className="h-9 text-xs">{text('Status','অবস্থা')}</TableHead>
-                    <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                    <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1219,7 +1219,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                         <TableCell className="py-2 text-ink-500">{cheque.depositAccount || '—'}</TableCell>
                         <TableCell className="py-2 text-right font-semibold">{taka(cheque.amount)}</TableCell>
                         <TableCell className="py-2"><StatusBadge tone={cheque.status === 'Cleared' ? 'success' : cheque.status === 'Bounced' ? 'danger' : pdc ? 'warning' : 'neutral'} dot>{financeLabel(language,cheque.status)}</StatusBadge></TableCell>
-                        <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card py-1.5 pr-2 text-right">
+                        <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-1.5 pr-2 text-right">
                           <RowActionMenu label={text('Actions for','কাজ') + ' ' + cheque.id}>
                             {close => <>
                               <ActionMenuItem icon={Eye} onClick={() => { close(); openChequeActions(cheque, 'view'); }}>{text('View cheque','চেক দেখুন')}</ActionMenuItem>
@@ -1290,7 +1290,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                     <TableHead className="h-9 text-right text-xs">{text('Counted','গুনে পাওয়া')}</TableHead>
                     <TableHead className="h-9 text-right text-xs">{text('Variance','পার্থক্য')}</TableHead>
                     <TableHead className="h-9 text-xs">{text('Status','অবস্থা')}</TableHead>
-                    <TableHead className="sticky right-0 z-10 h-9 w-14 min-w-14 border-l border-border bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
+                    <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-14 min-w-14 bg-card pr-2 text-right text-xs">{text('Action','কাজ')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1312,7 +1312,7 @@ function FinancePreview({ counterOnly = false, moneyAccountsOnly = false }: { co
                       <TableCell className="py-2">
                         <StatusBadge tone={session.status === 'Open' ? 'success' : session.variance ? 'warning' : 'neutral'} dot>{financeLabel(language,session.status)}</StatusBadge>
                       </TableCell>
-                      <TableCell className="sticky right-0 z-10 w-14 min-w-14 border-l border-border bg-card py-1.5 pr-2 text-right">
+                      <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-14 min-w-14 bg-card py-1.5 pr-2 text-right">
                         <RowActionMenu label={text('Actions for','কাজ') + ' ' + session.id}>
                           {close => <>
                             <ActionMenuItem icon={Eye} onClick={() => { close(); setCashSessionAction(session); }}>{text('View cash session','ক্যাশ সেশন দেখুন')}</ActionMenuItem>

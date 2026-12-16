@@ -808,6 +808,89 @@ input:not([data-slot="input"]):not(.numeric-input-control):not([data-calculator-
   line-height: 16px;
 }
 
+/* GitHub-style full-row hover & borderless always-visible sticky Action column.
+   Uses opaque row/header surface variables so horizontal scroll never bleeds through,
+   removes left vertical borders, and renders a soft edge fade only while overflowing right. */
+:root {
+  --erp-table-row-bg: rgb(var(--color-card));
+  --erp-table-row-hover-bg: rgb(var(--color-ink-50));
+  --erp-table-row-selected-bg: rgb(var(--color-muted));
+  --erp-table-head-bg: rgb(var(--color-card));
+  --erp-table-action-pill-hover-bg: rgb(var(--color-border) / 0.72);
+}
+:root.dark {
+  --erp-table-row-bg: rgb(var(--color-card));
+  --erp-table-row-hover-bg: rgb(var(--color-ink-50));
+  --erp-table-row-selected-bg: rgb(var(--color-muted));
+  --erp-table-head-bg: rgb(var(--color-card));
+  --erp-table-action-pill-hover-bg: rgb(var(--color-ink-100));
+}
+
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) thead tr {
+  --erp-sticky-bg: var(--erp-table-head-bg);
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) thead:has(.bg-ink-50) tr,
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) thead tr[class*="bg-ink-50"],
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) thead tr:has(> th.bg-ink-50) {
+  --erp-sticky-bg: rgb(var(--color-ink-50));
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) thead:not(.border-b-0) tr:not(.border-b-0) > th {
+  background-color: var(--erp-sticky-bg);
+  border-bottom: 1px solid rgb(var(--color-border));
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) tbody tr {
+  --erp-sticky-bg: var(--erp-table-row-bg);
+  background-color: var(--erp-sticky-bg) !important;
+  transition: background-color 120ms ease;
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) tbody tr > td {
+  background-color: var(--erp-sticky-bg);
+  transition: background-color 120ms ease;
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) tbody:not(.border-b-0) tr:not(:last-child):not(.border-b-0) > td {
+  border-bottom: 1px solid rgb(var(--color-border));
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) tbody tr:not([data-erp-no-hover]):not(:has(> td[colspan])):is(:hover, :focus-within) {
+  --erp-sticky-bg: var(--erp-table-row-hover-bg);
+}
+:is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) tbody tr[data-state="selected"] {
+  --erp-sticky-bg: var(--erp-table-row-selected-bg);
+}
+:is(th, td):is([data-erp-action-col], .sticky.right-0) {
+  position: sticky;
+  right: 0;
+  z-index: 10;
+  border-left: 0 !important;
+  background-color: var(--erp-sticky-bg) !important;
+}
+thead th:is([data-erp-action-col], .sticky.right-0) {
+  z-index: 11;
+}
+[data-erp-scroll-right="true"] :is(th, td):is([data-erp-action-col], .sticky.right-0)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -20px;
+  width: 20px;
+  pointer-events: none;
+  background: linear-gradient(to left, var(--erp-sticky-bg), transparent);
+}
+:is(td[data-erp-action-col], td.sticky.right-0) :is([data-action-menu-trigger], [data-erp-row-action-btn]):hover,
+:is(td[data-erp-action-col], td.sticky.right-0) :is([data-action-menu-trigger], [data-erp-row-action-btn])[aria-expanded="true"] {
+  background-color: var(--erp-table-action-pill-hover-bg) !important;
+  color: rgb(var(--color-ink)) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(table:has([data-erp-action-col]), table:has(.sticky.right-0)) :is(tbody tr, tbody tr > td) {
+    transition: none;
+  }
+}
+
 /* Entry values stay quieter than labels and totals, including inside medium
    labels and joined numeric controls. The calculator owns its text scale. */
 :root:root:root :is(

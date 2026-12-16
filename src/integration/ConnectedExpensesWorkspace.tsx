@@ -19,6 +19,7 @@ import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import { AppSelect } from '../components/AppSelect';
 import { StatusBadge } from '../components/StatusBadge';
+import { TableScrollRegion } from '../components/Table';
 import {
   Dialog,
   DialogContent,
@@ -838,7 +839,7 @@ export function ConnectedExpensesWorkspace() {
 
       {/* Expenses Table */}
       {canView && (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+        <TableScrollRegion scrollRegionLabel={text('Expenses list', 'খরচের তালিকা')} className="rounded-xl border border-border bg-card shadow-card">
           <table data-erp-table="" className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border bg-ink-50/70 text-xs font-medium text-ink-600">
@@ -848,7 +849,7 @@ export function ConnectedExpensesWorkspace() {
                 <th className="px-3 py-2.5 text-right">{text('Total', 'মোট')}</th>
                 <th className="px-3 py-2.5 text-right">{text('Due', 'বাকি')}</th>
                 <th className="px-3 py-2.5">{text('Status', 'অবস্থা')}</th>
-                <th className="px-3 py-2.5 text-right">{text('Action', 'কাজ')}</th>
+                <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 text-right">{text('Action', 'কাজ')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-[13px] text-ink">
@@ -867,7 +868,7 @@ export function ConnectedExpensesWorkspace() {
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-ink-50/50" data-expense-row={row.number}>
+                  <tr key={row.id} data-expense-row={row.number}>
                     <td className="px-3 py-2.5 align-top">
                       <div className="font-medium text-ink">{row.number}</div>
                       <div data-table-helper="" className="text-[11px] text-ink-500">
@@ -899,12 +900,12 @@ export function ConnectedExpensesWorkspace() {
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 align-top text-right">
+                    <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2.5 align-top text-right">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="gap-1"
+                        className="gap-1 whitespace-nowrap"
                         onClick={() => void openDetail(row.id)}
                         data-view-expense={row.number}
                       >
@@ -930,7 +931,7 @@ export function ConnectedExpensesWorkspace() {
               </Button>
             </div>
           )}
-        </div>
+        </TableScrollRegion>
       )}
 
       {/* New Expense Modal */}

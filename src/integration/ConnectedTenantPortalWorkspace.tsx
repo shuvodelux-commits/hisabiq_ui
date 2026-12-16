@@ -6,6 +6,7 @@ import { Input } from '../components/Input';
 import { AppSelect } from '../components/AppSelect';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/Dialog';
 import { Badge } from '../components/Badge';
+import { TableScrollRegion } from '../components/Table';
 import { useUiCopy } from '../i18n/useUiCopy';
 import { useSession } from './SessionProvider.tsx';
 import {
@@ -332,7 +333,10 @@ export function ConnectedTenantSubscriptionWorkspace() {
           </div>
 
           {tab === 'invoices' && (
-            <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+            <TableScrollRegion
+              scrollRegionLabel={text('Billing invoices', 'বিলিং ইনভয়েস')}
+              className="rounded-xl border border-border bg-card shadow-card"
+            >
               <table data-erp-table="" className="w-full text-left text-[13px]">
                 <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
                   <tr>
@@ -341,7 +345,7 @@ export function ConnectedTenantSubscriptionWorkspace() {
                     <th className="px-3 py-2">{text('Amount', 'পরিমাণ')}</th>
                     <th className="px-3 py-2">{text('Status', 'স্ট্যাটাস')}</th>
                     <th className="px-3 py-2">{text('Due Date', 'শেষ তারিখ')}</th>
-                    <th className="px-3 py-2 text-right">{text('Action', 'অ্যাকশন')}</th>
+                    <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">{text('Action', 'অ্যাকশন')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -364,11 +368,12 @@ export function ConnectedTenantSubscriptionWorkspace() {
                           <Badge variant={statusVariant(inv.status)}>{inv.status}</Badge>
                         </td>
                         <td className="px-3 py-2 text-ink-600">{inv.dueDate}</td>
-                        <td className="px-3 py-2 text-right">
+                        <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                           {inv.status === 'UNPAID' && isOwner && (
                             <Button
                               type="button"
                               size="sm"
+                              className="whitespace-nowrap"
                               onClick={() => setPayInvoice(inv)}
                               data-submit-payment-btn={inv.id}
                             >
@@ -382,7 +387,7 @@ export function ConnectedTenantSubscriptionWorkspace() {
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableScrollRegion>
           )}
 
           {tab === 'payments' && (
@@ -741,7 +746,10 @@ export function ConnectedTenantSupportWorkspace() {
           {text('Loading support portal…', 'লোড হচ্ছে…')}
         </div>
       ) : tab === 'access' ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-card">
+        <TableScrollRegion
+          scrollRegionLabel={text('Support access', 'সাপোর্ট অ্যাক্সেস')}
+          className="rounded-xl border border-border bg-card shadow-card"
+        >
           <table data-erp-table="" className="w-full text-left text-[13px]">
             <thead className="border-b border-border bg-surface text-[12px] text-ink-500">
               <tr>
@@ -749,7 +757,7 @@ export function ConnectedTenantSupportWorkspace() {
                 <th className="px-3 py-2">{text('Mode & Reason', 'মোড ও কারণ')}</th>
                 <th className="px-3 py-2">{text('TTL / Expiry', 'মেয়াদ')}</th>
                 <th className="px-3 py-2">{text('Status', 'স্ট্যাটাস')}</th>
-                <th className="px-3 py-2 text-right">{text('Owner Action', 'অ্যাকশন')}</th>
+                <th data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">{text('Owner Action', 'অ্যাকশন')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -779,9 +787,9 @@ export function ConnectedTenantSupportWorkspace() {
                     <td className="px-3 py-2">
                       <Badge variant={statusVariant(g.status)}>{g.status}</Badge>
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td data-erp-action-col="" className="sticky right-0 z-10 bg-card px-3 py-2 text-right">
                       {isOwner && g.status === 'PENDING' && (
-                        <div className="inline-flex gap-1.5">
+                        <div className="inline-flex flex-nowrap gap-1.5 whitespace-nowrap">
                           <Button
                             type="button"
                             size="sm"
@@ -808,6 +816,7 @@ export function ConnectedTenantSupportWorkspace() {
                           type="button"
                           size="sm"
                           variant="destructive"
+                          className="whitespace-nowrap"
                           onClick={() => void handleDecide(g.id, 'REVOKE')}
                           data-revoke-grant-btn={g.id}
                         >
@@ -820,7 +829,7 @@ export function ConnectedTenantSupportWorkspace() {
               )}
             </tbody>
           </table>
-        </div>
+        </TableScrollRegion>
       ) : tab === 'tickets' ? (
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-card p-4 shadow-card">

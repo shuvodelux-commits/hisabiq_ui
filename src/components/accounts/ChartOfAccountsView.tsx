@@ -122,7 +122,7 @@ export function ChartOfAccountsView({
               <TableHead className="h-9 text-xs">Group</TableHead>
               <TableHead className="h-9 text-xs">Parent</TableHead>
               <TableHead className="h-9 text-xs">Status</TableHead>
-              <TableHead className="h-9 pr-4 text-right text-xs">Action</TableHead>
+              <TableHead data-erp-action-col="" className="sticky right-0 z-10 h-9 w-12 bg-card pr-2 text-right text-xs">Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -136,11 +136,11 @@ export function ChartOfAccountsView({
                 <TableCell className="py-2 text-ink-600">{account.group}</TableCell>
                 <TableCell className="py-2 text-ink-500">{account.parent}</TableCell>
                 <TableCell className="py-2"><StatusBadge tone={account.active ? 'success' : 'neutral'} dot>{account.active ? 'Active' : 'Inactive'}</StatusBadge></TableCell>
-                <TableCell className="py-2 pr-4 text-right">
+                <TableCell data-erp-action-col="" className="sticky right-0 z-10 w-12 bg-card py-1.5 pr-2 text-right">
                   <FloatingPanel
                     label={'Account actions for ' + account.name}
                     width={190}
-                    trigger={({ toggle }) => <button onClick={toggle} className="rounded-md p-1.5 text-ink-400 hover:bg-ink-50 hover:text-ink" aria-label={'Actions for ' + account.name}><MoreHorizontal className="size-4" /></button>}>
+                    trigger={({ toggle, open }) => <button type="button" onClick={toggle} data-action-menu-trigger="" data-erp-row-action-btn="" title={'Actions for ' + account.name} aria-expanded={open} className={`inline-flex size-9 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-[var(--erp-table-action-pill-hover-bg)] hover:text-ink ${open ? 'bg-[var(--erp-table-action-pill-hover-bg)] text-ink' : ''}`} aria-label={'Actions for ' + account.name}><MoreHorizontal className="size-4" aria-hidden="true" /></button>}>
                     {(close) => <ActionMenuList>
                       <ActionMenuItem icon={Pencil} onClick={() => { close(); openEdit(account); }}>Edit</ActionMenuItem>
                       <ActionMenuDivider />
