@@ -3691,6 +3691,14 @@
       "reexports": []
     },
     {
+      "file": "src/integration/ConnectedReconciliationWorkspace.tsx",
+      "kind": "authored-ui",
+      "exports": [
+        "ConnectedReconciliationWorkspace"
+      ],
+      "reexports": []
+    },
+    {
       "file": "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "kind": "authored-ui",
       "exports": [
@@ -5316,6 +5324,7 @@
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
@@ -5360,6 +5369,7 @@
       "src/components/accounts/StatementsView.tsx",
       "src/components/accounts/TrialBalanceView.tsx",
       "src/components/reports/BusinessReview.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/AuditTable.tsx",
       "src/pages/Accounts.tsx",
@@ -5621,6 +5631,7 @@
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
       "src/integration/ConnectedTenantPortalWorkspace.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
@@ -5834,7 +5845,8 @@
       "src/components/parties/PartyLedgerRowActions.tsx",
       "src/components/parties/PartySourceQuickPreview.tsx",
       "src/components/purchases/BillDetailDialog.tsx",
-      "src/components/reports/ReportDetails.tsx"
+      "src/components/reports/ReportDetails.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx"
     ],
     "Eye": [
       "src/components/brand/ApplicationsSection.tsx",
@@ -5921,6 +5933,7 @@
       "src/components/reports/BusinessReview.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSaasControlCenter.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/revenue/Subscriptions.tsx",
@@ -5936,6 +5949,7 @@
       "src/pages/Warranty.tsx"
     ],
     "FileUp": [
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/pages/Reconciliation.tsx"
     ],
     "Filter": [
@@ -6040,6 +6054,7 @@
       "src/components/parties/partyRoleActions.ts",
       "src/integration/ConnectedFinanceWorkspace.tsx",
       "src/integration/ConnectedMoneyAccountFormDialog.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/navigation/erpNavigation.ts",
       "src/pages/Accounts.tsx",
       "src/pages/Finance.tsx",
@@ -6078,6 +6093,7 @@
       "src/settings/magic/settingsSections.ts"
     ],
     "Link2": [
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/pages/Reconciliation.tsx"
     ],
     "ListFilter": [
@@ -6101,6 +6117,7 @@
       "src/integration/ConnectedPeriodsWorkspace.tsx",
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",
@@ -6355,6 +6372,7 @@
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/components/saas/tenant/SettingsTab.tsx",
@@ -6484,6 +6502,7 @@
       "src/integration/ConnectedProductsWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedSecurityWorkspace.tsx",
@@ -6513,6 +6532,7 @@
       "src/integration/ConnectedBackupWorkspace.tsx",
       "src/integration/ConnectedProductFormDialog.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
       "src/magic-saas/pages/saas/SmsAdmin.tsx",
@@ -6587,6 +6607,7 @@
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedSalesWorkspace.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/integration/ConnectedWarrantyWorkspace.tsx",
@@ -6783,6 +6804,7 @@
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedPurchasesWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedRecycleBinWorkspace.tsx",
       "src/magic-saas/pages/saas/admin/Team.tsx",
       "src/pages/AuditLedger.tsx",
@@ -6809,6 +6831,7 @@
       "src/settings/SettingsDirectory.tsx"
     ],
     "Undo2": [
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/pages/saas/revenue/Subscriptions.tsx",
       "src/pages/Purchases.tsx",
@@ -6936,6 +6959,7 @@
       "src/integration/ConnectedPosWorkspace.tsx",
       "src/integration/ConnectedPurchaseEditorWorkspace.tsx",
       "src/integration/ConnectedQuotationsWorkspace.tsx",
+      "src/integration/ConnectedReconciliationWorkspace.tsx",
       "src/integration/ConnectedStockAdjustmentDialog.tsx",
       "src/magic-saas/components/saas/ControlCenterShell.tsx",
       "src/magic-saas/components/saas/SaasBits.tsx",

@@ -1,5 +1,6 @@
 import { ApiError } from './errors.ts';
 import { requestJson } from './http.ts';
+import type { ServerMoneyAccount } from './accounts.ts';
 
 /**
  * Phase 7D-1 (MOD-014) — Pure typed HTTP client, fail-closed decoders, and RBAC predicates
@@ -982,3 +983,321 @@ export async function reopenReconciliation(
   );
   return envelope.data;
 }
+
+// --- Phase 7D-2: Binary R2 Statement Download & Pure UI Workspace Helpers ---
+
+const MAX_STATEMENT_DOWNLOAD_BYTES = 5 * 1024 * 1024;
+const BASE64_CHUNK_BYTES = 0x8000;
+
+export interface DownloadedStatementFile {
+  mimeType: 'text/csv' | 'text/plain' | 'application/pdf';
+  bytes: Uint8Array<ArrayBuffer>;
+  sha256Hex: string | null;
+  fileName: string | null;
+}
+
+function parseContentDispositionFilename(header: string | null): string | null {
+  if (!header) return null;
+  let candidate: string | null = null;
+  const starMatch = /filename\*\s*=\s*UTF-8''([^;\s]+)/i.exec(header);
+  if (starMatch?.[1]) {
+    try {
+      candidate = decodeURIComponent(starMatch[1].replace(/^"(.*)"$/, '$1'));
+    } catch {
+      candidate = null;
+    }
+  }
+  if (!candidate) {
+    const quotedMatch = /filename\s*=\s*"((?:[^"\\]|\\.)*)"/i.exec(header);
+    if (quotedMatch?.[1]) {
+      candidate = quotedMatch[1].replace(/\\(.)/g, '$1');
+    } else {
+      const bareMatch = /filename\s*=\s*([^;\s]+)/i.exec(header);
+      if (bareMatch?.[1]) {
+        candidate = bareMatch[1];
+      }
+    }
+  }
+  if (!candidate) return null;
+  // eslint-disable-next-line no-control-regex
+  const cleaned = candidate.replace(/[\\/\x00-\x1F\x7F]/g, '_').trim();
+  return cleaned || null;
+}
+
+export async function downloadReconciliationStatementFile(
+  accessToken: string,
+  reconciliationId: string,
+  fileId: string,
+  signal?: AbortSignal,
+  timeoutMs = 20_000,
+): Promise<DownloadedStatementFile> {
+  if (typeof accessToken !== 'string' || !accessToken || /\s/.test(accessToken)) {
+    protocol('Invalid access token for statement download');
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+    protocol('Invalid timeout for statement download');
+  }
+  const path = buildStatementFileDownloadPath(reconciliationId, fileId);
+  const origin = globalThis.window?.location?.origin ?? globalThis.location?.origin;
+  if (!origin) {
+    protocol('No same-origin base URL for statement download');
+  }
+  const url = new URL(path, origin);
+  if (url.origin !== origin) {
+    protocol('Statement download origin mismatch');
+  }
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) {
+    controller.abort();
+  } else {
+    signal?.addEventListener('abort', onAbort, { once: true });
+  }
+  const timer = globalThis.setTimeout(onAbort, timeoutMs);
+
+  try {
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: 'omit',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+    } catch {
+      throw new ApiError('network', 'Could not download statement file');
+    }
+
+    if (!response.ok) {
+      throw new ApiError('http', `Statement file download failed (HTTP ${response.status})`, {
+        status: response.status,
+      });
+    }
+
+    const contentType = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
+    if (!MIME_TYPE_SET.has(contentType)) {
+      protocol(`Unsupported statement MIME type: ${contentType || '(empty)'}`);
+    }
+    const mimeType = contentType as DownloadedStatementFile['mimeType'];
+
+    const rawSha = response.headers.get('x-statement-sha256');
+    let sha256Hex: string | null = null;
+    if (rawSha !== null) {
+      const normalized = rawSha.trim().toLowerCase();
+      if (!SHA256_RE.test(normalized)) {
+        protocol('Invalid X-Statement-Sha256 response header');
+      }
+      sha256Hex = normalized;
+    }
+
+    let buffer: ArrayBuffer;
+    try {
+      buffer = await response.arrayBuffer();
+    } catch {
+      throw new ApiError('network', 'Could not read statement download stream');
+    }
+    if (controller.signal.aborted) {
+      throw new ApiError('network', 'Statement download aborted');
+    }
+
+    const bytes = new Uint8Array(buffer);
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_STATEMENT_DOWNLOAD_BYTES) {
+      protocol('Downloaded statement file failed size check');
+    }
+
+    return {
+      mimeType,
+      bytes,
+      sha256Hex,
+      fileName: parseContentDispositionFilename(response.headers.get('content-disposition')),
+    };
+  } finally {
+    globalThis.clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+export function encodeBytesToBase64(bytes: Uint8Array): string {
+  if (bytes.length === 0) return '';
+  const parts: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += BASE64_CHUNK_BYTES) {
+    const slice = bytes.subarray(offset, Math.min(offset + BASE64_CHUNK_BYTES, bytes.length));
+    parts.push(String.fromCharCode(...slice));
+  }
+  return btoa(parts.join(''));
+}
+
+export function parseSignedTakaToMinor(raw: string): number | null {
+  if (typeof raw !== 'string') return null;
+  let text = raw.normalize('NFC').replace(/\u2212/g, '-').trim();
+  if (!text) return null;
+
+  let sign = 1;
+  const parensMatch = /^\((.+)\)$/.exec(text);
+  if (parensMatch?.[1]) {
+    sign = -1;
+    text = parensMatch[1].trim();
+  }
+  if (text.startsWith('+')) {
+    if (sign < 0) return null;
+    text = text.slice(1).trim();
+  } else if (text.startsWith('-')) {
+    if (sign < 0) return null;
+    sign = -1;
+    text = text.slice(1).trim();
+  }
+
+  const cleaned = text.replace(/[\s,]/g, '');
+  if (!/^(?:\d+|\d*\.\d{1,2})$/.test(cleaned)) {
+    return null;
+  }
+
+  const dotIdx = cleaned.indexOf('.');
+  const wholePart = dotIdx >= 0 ? cleaned.slice(0, dotIdx) || '0' : cleaned;
+  const fracPart = dotIdx >= 0 ? cleaned.slice(dotIdx + 1).padEnd(2, '0') : '00';
+  const absMinor = Number(wholePart) * 100 + Number(fracPart);
+  if (!Number.isSafeInteger(absMinor) || absMinor > MAX_AMOUNT_MINOR) {
+    return null;
+  }
+  const signed = sign * absMinor;
+  return Object.is(signed, -0) ? 0 : signed;
+}
+
+export function formatSignedMinorInput(minor: number | null): string {
+  if (minor === null || !Number.isSafeInteger(minor)) return '';
+  const sign = minor < 0 ? '-' : '';
+  const abs = Math.abs(minor);
+  const whole = Math.floor(abs / 100);
+  const frac = String(abs % 100).padStart(2, '0');
+  return `${sign}${whole}.${frac}`;
+}
+
+export function resolveReconciliationSourceRoute(
+  row: Pick<ServerReconciliationLedgerRow, 'documentType' | 'documentId' | 'sourceNumber'>,
+): { path: string; label: string; labelBn: string } {
+  switch (row.documentType) {
+    case 'SALE':
+      if (row.documentId) {
+        return {
+          path: `/app/sales?invoice=${encodeURIComponent(row.documentId)}`,
+          label: 'Open invoice',
+          labelBn: 'চালান খুলুন',
+        };
+      }
+      return { path: '/app/sales', label: 'Open sales', labelBn: 'বিক্রি খুলুন' };
+    case 'PURCHASE':
+      if (row.documentId) {
+        return {
+          path: `/app/purchases?purchase=${encodeURIComponent(row.documentId)}`,
+          label: 'Open purchase bill',
+          labelBn: 'ক্রয় বিল খুলুন',
+        };
+      }
+      return { path: '/app/purchases', label: 'Open purchases', labelBn: 'ক্রয় খুলুন' };
+    case 'EXPENSE':
+      return {
+        path: `/app/expenses?q=${encodeURIComponent(row.sourceNumber)}`,
+        label: 'Open expense',
+        labelBn: 'খরচ খুলুন',
+      };
+    case 'WARRANTY_CLAIM':
+      if (row.documentId) {
+        return {
+          path: `/app/warranty?claim=${encodeURIComponent(row.documentId)}`,
+          label: 'Open warranty claim',
+          labelBn: 'ওয়ারেন্টি খুলুন',
+        };
+      }
+      return { path: '/app/warranty', label: 'Open warranty', labelBn: 'ওয়ারেন্টি খুলুন' };
+    case 'CUSTOMER_PAYMENT':
+    case 'SUPPLIER_PAYMENT':
+      return {
+        path: '/app/finance?tab=counter',
+        label: 'Open counter payment',
+        labelBn: 'কাউন্টার পেমেন্ট খুলুন',
+      };
+    case 'MONEY_MOVEMENT':
+      return {
+        path: '/app/finance?tab=movements',
+        label: 'Open money transfer',
+        labelBn: 'টাকা স্থানান্তর খুলুন',
+      };
+    case 'CASH_SESSION':
+      return {
+        path: '/app/finance?tab=cash',
+        label: 'Open cash session',
+        labelBn: 'ক্যাশ সেশন খুলুন',
+      };
+    case 'MONEY_ACCOUNT':
+      return {
+        path: '/app/finance?tab=accounts',
+        label: 'Open money account',
+        labelBn: 'টাকার হিসাব খুলুন',
+      };
+    default:
+      return {
+        path: '/app/daybook',
+        label: 'Open daybook',
+        labelBn: 'ডে-বুক খুলুন',
+      };
+  }
+}
+
+function escapeSafeCsvCell(raw: string | number | null | undefined): string {
+  let str = raw === null || raw === undefined ? '' : String(raw);
+  const trimmedSpaces = str.replace(/^[ \u00A0]+/, '');
+  if (/^[=+\-@\t\r]/.test(str) || /^[=+\-@\t\r]/.test(trimmedSpaces)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export function buildReconciliationExportCsv(workspace: ServerReconciliationWorkspace): string {
+  const ledgerById = new Map<string, ServerReconciliationLedgerRow>();
+  for (const row of workspace.ledgerRows) {
+    ledgerById.set(row.journalLineId, row);
+  }
+
+  const header = [
+    'Line No',
+    'Date',
+    'Description',
+    'Reference',
+    'Amount (BDT)',
+    'Running Balance (BDT)',
+    'Match Status',
+    'ERP Source Number',
+    'ERP Source Type',
+    'Matched Ledger Date',
+  ];
+
+  const dataRows = workspace.statementRows.map((stmt) => {
+    const matched = stmt.journalLineId ? ledgerById.get(stmt.journalLineId) : undefined;
+    return [
+      stmt.lineNo,
+      stmt.businessDate,
+      stmt.description,
+      stmt.reference ?? '',
+      formatSignedMinorInput(stmt.amountMinor),
+      stmt.balanceMinor !== null ? formatSignedMinorInput(stmt.balanceMinor) : '',
+      stmt.matchState ?? 'UNREVIEWED',
+      matched?.sourceNumber ?? '',
+      matched?.sourceType ?? '',
+      matched?.businessDate ?? '',
+    ];
+  });
+
+  return [header, ...dataRows].map((row) => row.map(escapeSafeCsvCell).join(',')).join('\r\n');
+}
+
+export function filterEligibleReconciliationAccounts(
+  accounts: readonly ServerMoneyAccount[],
+  perms: ReadonlySet<string>,
+): ServerMoneyAccount[] {
+  return accounts.filter(
+    (acct) => acct.type !== 'LOAN' && canViewAccountTypeReconciliation(perms, acct.type),
+  );
+}
+
