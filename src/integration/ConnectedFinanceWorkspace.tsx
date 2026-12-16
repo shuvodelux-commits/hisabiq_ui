@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Ban,
@@ -87,6 +87,7 @@ export function ConnectedFinanceWorkspace({
   const { snapshot } = useSession();
   const cash = useOptionalCashSession();
   const { text } = useUiCopy();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isAuth = snapshot.status === 'authenticated';
@@ -765,6 +766,21 @@ export function ConnectedFinanceWorkspace({
                               <BookOpen className="size-3.5" aria-hidden="true" />
                               {text('Statement', 'বিবরণী')}
                             </Button>
+                            {acct.type !== 'LOAN' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                data-reconcile-account-btn={acct.id}
+                                onClick={() =>
+                                  navigate(`/app/reconciliation?accountId=${encodeURIComponent(acct.id)}`)
+                                }
+                                className="gap-1"
+                              >
+                                <RefreshCw className="size-3.5" aria-hidden="true" />
+                                {text('Reconcile', 'মিলিয়ে দেখুন')}
+                              </Button>
+                            )}
                             {canManageAccts && (
                               <Button
                                 type="button"
